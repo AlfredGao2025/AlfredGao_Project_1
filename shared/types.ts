@@ -92,8 +92,12 @@ export interface Subtitle {
   text: string;
   /** 源语言：zh / en / ja */
   lang: string;
-  /** 是否已翻译（M4 使用，M0 仅占位） */
+  /** 是否已翻译（M3/M4 智能字幕使用；译文写入 text，原文保留在 sourceText） */
   translated?: boolean;
+  /** 翻译前的原文（智能字幕翻译后保留，用于校对与重新翻译） */
+  sourceText?: string;
+  /** 翻译失败标记：保留原文，可在翻译面板重试 */
+  translationFailed?: boolean;
 }
 
 /** 画布/导出规格 */

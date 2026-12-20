@@ -12,9 +12,10 @@ interface SubtitlePaneProps {
   onSeek: (ms: number) => void;
   onOpenStyle: () => void;
   onExportSrt: () => void;
+  onOpenAi: () => void;
 }
 
-/** 左侧「字幕」面板（SUB-01/03/04）：新建、列表定位、样式与 SRT 入口 */
+/** 左侧「字幕」面板（SUB-01/03/04 + M3 智能字幕入口）：新建、列表定位、样式与 SRT 入口 */
 export default function SubtitlePane({
   project,
   playheadMs,
@@ -24,6 +25,7 @@ export default function SubtitlePane({
   onSeek,
   onOpenStyle,
   onExportSrt,
+  onOpenAi,
 }: SubtitlePaneProps) {
   const subtitles = sortedSubtitles(project);
 
@@ -37,6 +39,9 @@ export default function SubtitlePane({
       <div className="subtitle-actions">
         <button type="button" className="button button-primary block" onClick={onCreate}>
           ＋ 新建字幕（3s）
+        </button>
+        <button type="button" className="button block" onClick={onOpenAi}>
+          智能字幕（本地识别 / 翻译）
         </button>
         <div className="subtitle-actions-row">
           <button type="button" className="button button-small" onClick={onOpenStyle}>
@@ -79,9 +84,12 @@ export default function SubtitlePane({
                     {msToTimecode(item.startMs)} → {msToTimecode(item.endMs)}
                     <span className="muted"> · {formatDuration(item.endMs - item.startMs)}</span>
                   </span>
-                  <span className="subtitle-text">{item.text.replace(/\n/g, ' ')}</span>
+                  <span className="subtitle-text">
+                    {item.translated && item.sourceText ? `${item.sourceText} → ${item.text}` : item.text.replace(/\n/g, ' ')}
+                  </span>
                 </span>
                 {item.translated ? <span className="badge badge-ok">译</span> : null}
+                {item.translationFailed ? <span className="badge badge-danger">译失败</span> : null}
               </button>
             );
           })

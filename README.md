@@ -2,7 +2,9 @@
 
 个人自用、本地优先的桌面视频剪辑工具。目标能力对齐剪映类工具的常用路径：导入素材 → 单轨时间线剪辑 → 预览 → 字幕 → 导出成片，智能字幕完全在本地完成（本地 ASR + 本地翻译，无云端 API / API Key / 上传）。
 
-**当前仓库状态：M2 字幕与导出（含全局导出入口、字体回退与长项目优化）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出」主链路；导出任务离开导出页后仍可在侧栏查看/取消，H.265 4K 源使用 1080p H.264 预览副本播放。本地 ASR/翻译在 M3–M4 接入。
+**当前仓库状态：M3 本地智能字幕（ASR + 翻译流程）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出」主链路，并在 M3 接入本地 ASR（分块/5 秒重叠/检查点续跑/对齐入轨）与本地翻译（200 行/批/检查点续跑/部分失败重试）。真实 whisper.cpp / Opus-MT 运行时不随仓库提供，当前环境未下载模型，因此默认使用**明确标注的演示引擎**验证流程；模型可用性检测、下载/导入/删除与真实引擎适配层已就绪。
+
+> 说明：产品文档把翻译排在 M4，本次任务要求 M3 同时实现翻译流程，因此翻译引擎、批处理、检查点与回写已按 `ASR-04 / TR-01~05` 口径落地，真实 Opus-MT 推理仍待模型与运行时到位后实测。
 
 ## 目录
 
@@ -33,7 +35,8 @@
 | 数据 | 单 JSON `.qjproj`（UTF-8 + `schemaVersion`），整数毫秒 + 1/30s 帧对齐 | 评审 §3.3；02 §1 |
 | 构建 | Vite（渲染进程）+ tsc（主进程）+ esbuild（preload 打包为单文件） | 本骨架落地方式；`sandbox: true` 下 preload 不能 `require` 外部模块，故打包 |
 | 打包 | electron-builder，本机可用即可，不做签名 / 公证 / 自动更新 | 02 §2 M5；06「运行方式」 |
-| 测试 | Vitest（shared 层纯函数：时间对齐、项目时长、时间线编辑、媒体兼容性、字幕/SRT/ASS/导出预检） | 本骨架落地方式 |
+| 测试 | Vitest（shared 层纯函数：时间对齐、项目时长、时间线编辑、媒体兼容性、字幕/SRT/ASS/导出预检、ASR 分块去重与翻译批次/检查点） | 本骨架落地方式 |
+| 智能字幕 | whisper.cpp CLI（可选 `QINGJIAN_WHISPER`）+ ASR base/small/medium 模型；Opus-MT int8（可选 `QINGJIAN_OPUS_RUNNER`）；真实引擎不可用时用内置演示引擎，界面明确标注 | 02 §M3/M4；06 Q04/Q05 |
 
 ## 目录结构
 
@@ -46,6 +49,10 @@
 │   │   ├── media.ts          # ffprobe 探测、缩略图/波形图、长 GOP 首帧 poster
 │   │   ├── preview-copies.ts # H.265 4K → 1080p H.264 预览副本：生成/进度/取消/删除/重建/清理
 │   │   ├── export.ts         # 导出管线：预检、ASS、输入去重、滤镜脚本、.part 原子替换、取消/残留清理
+│   │   ├── models.ts         # 本地模型仓库：状态/体积/磁盘检查、下载续传、导入/删除、whisper/Opus 运行时检测
+│   │   ├── asr.ts            # 语音识别任务：V1 原声提取、10 分钟切块/5 秒重叠、asr-job.json 检查点续跑/取消
+│   │   ├── translate.ts      # 翻译任务：200 行/批、tr-job.json 检查点、失败项重试、译文回写结构
+│   │   ├── task-gate.ts      # ASR / 翻译 / 模型下载长任务互斥
 │   │   ├── fonts.ts          # Noto Sans SC 可用性检测与跨平台中文回退
 │   │   ├── projects.ts       # .qjproj 保存（原子写）、1 个备份、列表与删除
 │   │   └── app-media.ts      # app-media:// 协议（HTTP 206 Range，替代 file://）
@@ -61,6 +68,9 @@
 │   ├── srt.ts                # SRT 生成（UTF-8、按开始时间、不写样式）
 │   ├── ass.ts                # ASS 生成（1080p 1× / 4K 2×、颜色/描边/位置/背景条）
 │   ├── export.ts             # 导出规格、空间预检、4K 耗时与放大提示
+│   ├── models.ts             # ASR 三档 + Opus-MT 模型目录、状态判定、体积/磁盘检查（纯函数）
+│   ├── asr.ts                # ASR 分块计划、重叠去重、30fps 对齐导入、耗时估算（纯函数）
+│   ├── translate.ts          # 翻译批次/检查点/续跑/部分失败/译文回写（纯函数 + 演示词典）
 │   ├── fs.ts                 # Linux/Windows/macOS 文件系统输出解析（FAT32/网络盘/同卷）
 │   ├── time.ts               # 毫秒 ↔ 帧对齐、时间码、时长格式
 │   └── ipc.ts                # IPC 通道、AppInfo、项目/素材/导出结果与全局导出状态类型
@@ -68,11 +78,11 @@
 │   ├── main.tsx              # React 入口
 │   ├── App.tsx               # HashRouter + 四个页面
 │   ├── components/           # AppShell / ExportDock（全局导出入口）/ ErrorBoundary / Toast / ConfirmDialog
-│   ├── editor/               # 编辑器：状态与自动保存、素材库、字幕面板/样式/SRT、预览、检查器、时间线
+│   ├── editor/               # 编辑器：状态与自动保存、素材库、字幕面板/样式/SRT、智能字幕弹窗、预览、检查器、时间线
 │   ├── lib/api.ts            # 桌面桥接访问入口（浏览器预览时降级）
 │   ├── pages/                # 首页（项目列表）/ 编辑器 / 导出 / 设置
 │   └── styles/global.css     # 深色工作台样式（无 UI 框架）
-├── tests/                    # Vitest：时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS/导出预检
+├── tests/                    # Vitest：时间/项目/编辑/媒体/字幕/导出预检 + M3 模型、ASR 分块去重、翻译批次检查点
 ├── index.html                # 渲染进程 HTML 入口
 ├── vite.config.ts            # 渲染进程构建配置（base: './' 以适配 file://）
 ├── vitest.config.ts          # 单元测试配置
@@ -105,6 +115,16 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
 3. 系统 `PATH` 中的 `ffprobe` / `ffmpeg`。
 
 设置页会显示 ffprobe 是否可用。Linux 可直接 `sudo apt install ffmpeg`；Windows/macOS 可安装官方发行版后把可执行文件目录加入 PATH。未安装时导入会提示“无法解析媒体信息”，不影响项目打开与已有素材的剪辑。
+
+### 本地模型与真实引擎（可选）
+
+模型不内置、不随仓库提交，统一放在用户数据目录 `models/`（Linux 为 `~/.config/qingjian/models`）。模型文件与下载源在设置页「本地模型」或编辑器「智能字幕」弹窗中管理：
+
+- **离线导入**：点击“导入本地模型”，选择 ggml / ONNX 文件；导入会复制到 `models/` 并记录 SHA-256 与体积（`models/manifest.json`，标记为本地导入、未与官方 manifest 比对）。
+- **下载源（可选）**：设置 `QINGJIAN_MODEL_BASE_URL` 后可按文件名下载（`ggml-base-q5_1.bin`、`ggml-small-q5_1.bin`、`ggml-medium-q5_0.bin`、`opus-mt-int8.bin`），支持 `.part` 续传；可用 `QINGJIAN_MODEL_SHA256_ASR_SMALL` 等环境变量指定期望 SHA-256。
+- **whisper.cpp**：设置 `QINGJIAN_WHISPER` 指向 `whisper-cli`（或确保其在 PATH 中），并准备所选档位模型；主进程按 `-m <model> -f <wav> -oj -of <prefix>` 调用并解析 JSON。
+- **Opus-MT 运行时**：设置 `QINGJIAN_OPUS_RUNNER` 指向外部 runner；接口约定为 `--model <file> --input <json> --output <json> --target zh [--source en|ja]`，输入 `{ lines: string[] }`，输出等长 JSON 字符串数组。
+- **兜底**：真实引擎/模型不可用时，界面显示“未检测到 whisper.cpp / Opus-MT 运行时”与“模型未下载”，开始按钮禁用；勾选“使用演示引擎”后可跑通分块、检查点、续跑、入轨与翻译回写，结果明确标注“演示引擎 / [演示]”。本环境未下载真实模型，真实识别/翻译质量与性能**尚未实测**。
 
 ## 安装与运行
 
@@ -193,11 +213,21 @@ npm run test
   - 字幕字体：优先 Noto Sans SC；Linux 用 fontconfig 检测并回退到支持中文的字体（本机回退 Noto Sans CJK SC），Windows/macOS 检查 Noto 字体文件并回退微软雅黑/苹方等；设置页与导出预检展示实际字体，缺少中文字体时阻止烧录并提示关闭烧录
   - 长项目导出优化：同一素材路径只添加一次 `-i`（输入去重）；源分辨率等于目标时跳过 `scale/pad`；单片段不再走 `concat`；滤镜图写入 `.qj-filter-<jobId>.txt` 并用 `-filter_complex_script`，规避 Windows 命令行长度上限
   - 跨平台空间预检：Linux `df -T`、Windows PowerShell CIM + `fsutil` 兜底、macOS `diskutil` + `mount` 兜底；ASS/.part/滤镜脚本均写目标目录，天然同卷；无法识别文件系统或网络盘时给出提示，不再静默
+- 智能字幕（M3 / ASR-01~06、UI-SUB-01；翻译按用户要求提前落地 ASR-04/TR-01~05）
+  - 模型仓库：ASR base/small/medium 三档（默认 small，无 large）+ Opus-MT int8；展示体积区间、占用空间、`.part` 可续传、SHA-256、磁盘预检（默认组合约 350–500MB，建议预留 ≥1GB）；未配置下载源时禁用下载并提示“导入本地模型/演示引擎”，V1 不提供 large/Qwen
+  - 模型可用性检测：whisper.cpp（`QINGJIAN_WHISPER` 或 PATH）与 Opus-MT runner（`QINGJIAN_OPUS_RUNNER`）分别检测；模型缺失/损坏/未下载时状态可读，真实引擎不可用时必须显式勾选演示引擎才能开始
+  - 语音识别：只提取 V1 视频轨原声（按片段顺序、裁剪后拼接并映射回时间线），A1 不参与；中/英/日自动检测或手动指定；单片段 >10 分钟按 10 分钟切块、相邻块 5 秒重叠；每块写 `asr-job.json`（块状态/相对时间/文本），重启或取消后从第一个未完成块继续，按时间窗口 + 文本归一化去重；取消/失败删除当前块 WAV、保留检查点，不修改项目字幕
+  - 识别进度：阶段（准备/提取音频/识别/合并）、块序号与视频片段序号、预计剩余、可选 `speed`；耗时超过预估时提示“切换 base”并可继续等待或取消；长项目（>30 分钟）提示耗时与可取消
+  - 识别导入：结果预览（语言/引擎/段数/前 30 段），30fps 帧对齐、裁到项目时长、最短 1 帧；替换现有字幕（有字幕时二次确认）或追加（重叠跳过并计数）；识别结果直接写入 S1，可继续用手动字幕校对/合并/拆分/微调
+  - 字幕翻译：仅翻译非中文原文（中→中跳过），固定目标中文；每 200 行/批写 `tr-job.json`，取消/失败从第一个未完成批继续，已完成批不重跑；单行失败保留原文并标记，支持“重试失败项”；应用译文后 `text` 为译文、`sourceText` 保留原文，可再次导出 SRT
+  - 界面：左侧字幕面板新增“智能字幕”入口；弹窗分「语音识别 / 翻译字幕」，显示模型状态与体积口径、演示引擎开关、语言/导入方式、进度/取消/续跑、结果预览与应用/导入；设置页新增「本地模型」面板（下载/取消/导入/删除/刷新/磁盘与引擎检测）
+  - 检测点与清理：`cache/asr/<projectId>/asr-job.json`、`cache/translate/<projectId>/tr-job.json`，清除检查点不影响项目与已有字幕；退出应用终止子进程，检查点保留供下次续跑
 
 未实现（按里程碑推进）：
 
 - M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理（当前为单条删除/设置页列表）
-- 本地 ASR（M3）、本地翻译（M4）、打磨与验收（M5）
+- M4 真实模型与质量验收：真实 whisper.cpp 识别、Opus-MT 翻译的质量/耗时（10 分钟素材 ≤12 分钟、200 行 ≤2 分钟）尚未在模型到位后实测；逐条译文编辑/单条重译 UI 仅提供原文+译文展示与整批应用
+- M5 打磨：统一的“任务中心”页面（当前导出、模型、ASR、翻译分别有进度入口）、模型下载/导入的自动化端到端用例（真实模型源未提供）
 - V1 明确不做：多轨/画中画、转场、变速、调色、关键帧、软字幕封装、撤销/重做、云同步/账号/API Key
 
 ## 数据与时间模型
@@ -212,6 +242,9 @@ npm run test
   - `cache/previews/<assetId>.mp4` + `index.json`：H.265 4K 预览副本与清单元数据（原片路径/时长），可删除/重建
   - `cache/posters/<assetId>_<秒>.jpg`：长 GOP seek 首帧 poster（按素材最多 60 张，自动清理最旧）
   - `cache/export-jobs.json`：导出任务 ledger（`.part`/ASS 路径），成功后删除、启动时用于清理残留；`cache/export-cleanup.log`：启动清理日志
+  - `models/<文件名>` + `models/manifest.json`：本地模型与校验记录（SHA-256/体积/来源）；`.part` 为未完成下载（可续传），`.importing` 为导入中间文件（启动清理）
+  - `cache/asr/<projectId>/asr-job.json`：ASR 检查点（块计划、状态、相对时间/文本、签名）；同目录 `chunk-*.wav` 为当前块临时音频，完成/取消后删除
+  - `cache/translate/<projectId>/tr-job.json`：翻译检查点（200 行/批、行结果、失败标记、签名）；`batch-*-in/out.json` 为真实 Opus runner 临时文件，批次结束删除
 - 导出临时文件：ASS 写到目标目录的 `.qj-sub-<jobId>.ass`，滤镜图写 `.qj-filter-<jobId>.txt`，成片先写 `<目标>.mp4.part`；成功原子重命名、失败/取消删除，避免跨卷复制与半成品。
 - 编辑规则：V1 数组顺序即时间线顺序，时长变化自动带动后续片段（无空隙）；A1 按 `startMs` 绝对定位，不重叠、不循环；所有边界按 1/30s 帧对齐。
 
@@ -224,8 +257,8 @@ npm run test
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（渲染进程 + 主进程两个 tsconfig，无报错） |
-| 单元测试 | `npm run test` | 通过：7 个测试文件 / 80 个用例（时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS、导出预检、跨平台文件系统解析、字体输出解析） |
-| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 25.95kB + JS 354.91kB）、`dist-electron/`（含 `export.js`、`fonts.js` 与打包后的 preload） |
+| 单元测试 | `npm run test` | 通过：10 个测试文件 / 105 个用例（时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS、导出预检、跨平台文件系统解析、字体输出解析、M3 模型状态/磁盘、ASR 分块去重/对齐导入、翻译批次/检查点/回写） |
+| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 28.30kB + JS 382.25kB）、`dist-electron/`（含 `asr.js`、`translate.js`、`models.js`、`task-gate.js` 与打包后的 preload） |
 | ffprobe / 缩略图 / 波形 | Electron 主进程自测脚本 | 通过：12s H.264 视频探测为 1280×720/30fps/8bit/7.5Mbps；生成 10.5KB 缩略图与波形图；MP3 探测为 8.0s |
 | 项目保存 / 备份 / 列表 | Electron 主进程自测脚本 | 通过：首次保存无备份，第二次保存生成 `.bak`；列表可读；读取正常 |
 | 批量导入与拒绝分支 | Electron 主进程自测脚本 | 通过：合法视频/音频导入并生成缩略图/波形；损坏 MP4 提示“无法解析媒体信息”；11GB 稀疏文件提示“单个文件不能超过 10GB” |
@@ -246,9 +279,14 @@ npm run test
 | M2 字幕字体回退 | Electron + 抽帧 | 通过：本机无 Noto Sans SC，检测回退到 Noto Sans CJK SC；导出预检显示“Noto Sans CJK SC（回退字体）”并提示；运行中 ASS 的 `Style:` 使用 `Noto Sans CJK SC`，抽帧中文字幕正常、无方框；设置页同步显示回退状态 |
 | M2 跨平台文件系统预检 | 单元测试 + Electron | 通过：本机预检显示 `virtiofs · 临时文件与目标同卷`；Linux `df`、Windows CIM/`fsutil`、macOS `diskutil`/`mount` 的解析与网络盘识别由 7 个单测覆盖（Windows/macOS 未在对应系统实机运行） |
 | M2 长项目导出优化 | Electron IPC 管线 | 30 片段 × 1s（30s 成片）：优化前 30 个输入、**10.07s**；优化后 1 个去重输入，**5.91s / 6.17s / 6.07s**，约缩短 40%；滤镜图 6609 字符写入 `.qj-filter-*.txt`，导出结束后无残留 |
+| M3 模型与异常提示（CDP 驱动） | Electron + 远程调试 | 通过：弹窗显示默认组合“约 350–500MB / 以 POC-03 manifest 为准”、small 未下载、whisper.cpp 未检测到、未配置 `QINGJIAN_MODEL_BASE_URL` 的离线提示；未勾选演示引擎时“开始识别”禁用；勾选后才可开始；设置页「本地模型」显示 4 个条目、磁盘检查与引擎状态 |
+| M3 ASR 分块/取消/续跑/入轨（CDP 驱动） | Electron + 21 分钟 H.264 测试视频 | 通过：按 10 分钟/5 秒重叠切成 3 块；首块完成后取消 → 检查点状态 `canceled`、保留 1 块/150 段、当前块 WAV 删除；继续识别从第 2 块开始，最终 316 段（重叠去重后有序不重叠）；导入 S1 后项目 316 条字幕，面板计数一致 |
+| M3 翻译批次/续跑/部分失败 | Electron IPC 管线 | 通过：2600 行按 200 行/批切 13 批；完成首批后取消 → 检查点保留 1 批/200 行；再次开始 `resumed=true`、已完成批不重跑，最终 2600 行/13 批/0 失败且 id 无重复；含 `[[FAIL]]` 的 3 行项目 → 1 行失败、其余 2 行正常，失败行保留错误信息；`retryFailed` 复用检查点 |
+| M3 翻译应用（CDP 驱动） | Electron + 远程调试 | 通过：316 行英文演示字幕全部生成中文译文；应用后 316 条字幕 `translated=true`、`sourceText` 保留英文原文、字幕列表显示“译”标记；中文字幕跳过规则由单测覆盖 |
+| M3 演示引擎说明 | Electron 弹窗 | 演示识别/翻译结果均带“演示引擎 / [演示]”标注；真实 whisper.cpp / Opus-MT 未安装、模型未下载，**真实识别与翻译质量/性能未实测** |
 | 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页（M1 验证，M2 未重新打包） |
 
-截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`。
+截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`；M3 截图 `m3-01-dialog.png`、`m3-02-model-missing.png`、`m3-03-asr-progress.png`、`m3-04-canceled.png`、`m3-05-asr-result.png`、`m3-06-imported.png`、`m3-07-translate-config.png`、`m3-08-translate-result.png`、`m3-09-editor-translated.png`、`m3-10-settings-models.png`。
 
 > 环境说明：本机无桌面会话，使用 Xvfb 虚拟显示 + `--no-sandbox` 启动 Electron 进行验证；Electron 二进制通过 `ELECTRON_MIRROR` 镜像下载（默认源在本网络下超时）。
 
@@ -321,4 +359,9 @@ git push -u origin main
 - 预览中片段音量 >100% 只能按 100% 播放（HTMLMediaElement 上限），导出按实际增益映射。
 - 项目重命名、撤销/重做未提供（撤销为 V1 明确不做）。
 - 仅验证了 Linux 上的运行与 `dir` 级打包；Windows NSIS / macOS DMG 需在对应平台执行 `npm run dist`（未做签名/公证）。
-- 未接入 whisper.cpp / marian 二进制与本地模型。
+- 智能字幕真实引擎与模型：仓库不提供 whisper.cpp / Opus-MT 运行时与模型；本环境未下载模型，`QINGJIAN_WHISPER` 与 `QINGJIAN_OPUS_RUNNER` 均未配置，因此真实识别/翻译的准确率、语言检测、GPU 回退与性能验收（10 分钟素材 ≤12 分钟、200 行 ≤2 分钟）**均未实测**，只用演示引擎验证了分块、检查点、续跑、去重、入轨与回写流程。
+- 模型下载仅实现 HTTP(S) 源 + `.part` 续传 + 可选 SHA-256；本环境未配置 `QINGJIAN_MODEL_BASE_URL`，下载链路未做真实网络实测；“导入本地模型”会复制文件并按体积/哈希记录，但未与官方 manifest 比对。
+- Opus-MT runner 的 CLI/JSON 契约是项目自定义适配层（`--model/--input/--output/--target`），未与真实运行时联调；翻译质量不做承诺，界面提示“本地翻译结果供参考”。
+- ASR 为单任务串行（与翻译/模型下载互斥）：CPU 识别期间只能等待或取消；当前没有独立“任务中心”，关闭智能字幕弹窗后进度仍在主进程运行，但需重新打开弹窗查看（导出除外，有侧栏入口）。
+- ASR 只识别 V1 原声，A1 音乐不参与；切块固定 10 分钟（文档允许 10–15 分钟），重叠固定 5 秒；块内无并行、无 GPU 加速分支的实机验证。
+- 翻译结果应用为整批回写，暂未提供逐条“单条重新翻译”按钮；可在字幕检查器手动改译文，原文保留在 `sourceText`。字幕文本变化会导致检查点签名失效并重新开始，避免译文错位。

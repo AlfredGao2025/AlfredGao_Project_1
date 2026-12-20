@@ -36,6 +36,7 @@ import PreviewPane from '../editor/PreviewPane';
 import InspectorPane from '../editor/InspectorPane';
 import Timeline from '../editor/Timeline';
 import SubtitlePane from '../editor/SubtitlePane';
+import AiSubtitleDialog from '../editor/AiSubtitleDialog';
 import SubtitleStyleDialog from '../editor/SubtitleStyleDialog';
 import SrtDialog from '../editor/SrtDialog';
 import type { EditorSelection } from '../editor/selection';
@@ -71,6 +72,7 @@ export default function EditorPage() {
   const [pendingRemoveAsset, setPendingRemoveAsset] = useState<MediaAsset | null>(null);
   const [leftTab, setLeftTab] = useState<LeftTab>('media');
   const [styleOpen, setStyleOpen] = useState(false);
+  const [aiOpen, setAiOpen] = useState(false);
   const [srtContent, setSrtContent] = useState<string | null>(null);
   const previewCopies = usePreviewCopies(project);
 
@@ -80,6 +82,7 @@ export default function EditorPage() {
     setSelection(null);
     setPendingDelete(null);
     setPendingRemoveAsset(null);
+    setAiOpen(false);
   }, [projectId]);
 
   const seek = useCallback((ms: number) => setPlayheadMs(Math.max(0, Math.round(ms))), []);
@@ -311,7 +314,7 @@ export default function EditorPage() {
       <div className="editor-toolbar">
         <div className="editor-title">
           <strong>{project.name}</strong>
-          <span className="badge">M2 字幕与导出</span>
+          <span className="badge">M3 智能字幕</span>
           {longProject ? <span className="badge badge-warm">长项目</span> : null}
           {missingCount > 0 ? <span className="badge badge-danger">{missingCount} 个素材缺失</span> : null}
         </div>
@@ -383,6 +386,7 @@ export default function EditorPage() {
                 onSeek={seek}
                 onOpenStyle={() => setStyleOpen(true)}
                 onExportSrt={handleOpenSrt}
+                onOpenAi={() => setAiOpen(true)}
               />
             )}
           </div>
@@ -487,6 +491,13 @@ export default function EditorPage() {
         content={srtContent ?? ''}
         onDownload={() => void handleSaveSrt()}
         onClose={() => setSrtContent(null)}
+      />
+
+      <AiSubtitleDialog
+        open={aiOpen}
+        project={project}
+        onClose={() => setAiOpen(false)}
+        applyEdit={applyEdit}
       />
     </div>
   );

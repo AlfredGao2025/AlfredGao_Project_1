@@ -1,15 +1,34 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../components/Toast';
-import type { AppInfo, PreviewCopyEntry } from '@shared/ipc';
+import type { AppInfo, LocalModelInfo, ModelOverview, ModelProgressEvent, PreviewCopyEntry } from '@shared/ipc';
 import { formatBytes } from '@shared/media';
+import { formatModelBytes } from '@shared/models';
 import { formatDuration } from '@shared/time';
 
-/** 设置页：运行环境、本地目录与预览副本缓存管理（MED-08） */
+const MODEL_STATE_LABEL: Record<LocalModelInfo['state'], string> = {
+  missing: '未下载',
+  partial: '未完成',
+  ready: '已就绪',
+  corrupt: '损坏',
+};
+
+function modelBadgeClass(state: LocalModelInfo['state']): string {
+  if (state === 'ready') return 'badge badge-ok';
+  if (state === 'corrupt') return 'badge badge-danger';
+  if (state === 'partial') return 'badge badge-warm';
+  return 'badge';
+}
+
+/** 设置页：运行环境、本地模型、预览副本缓存管理 */
 export default function SettingsPage() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [loading, setLoading] = useState(true);
   const [copies, setCopies] = useState<PreviewCopyEntry[]>([]);
   const [copiesLoading, setCopiesLoading] = useState(true);
+  const [models, setModels] = useState<ModelOverview | null>(null);
+  const [modelsLoading, setModelsLoading] = useState(true);
+  const [modelEvent, setModelEvent] = useState<ModelProgressEvent | null>(null);
+  const [modelBusyId, setModelBusyId] = useState<string | null>(null);
   const { showToast } = useToast();
   const hasBridge = typeof window.qingjian !== 'undefined';
 
@@ -53,6 +72,46 @@ export default function SettingsPage() {
   useEffect(() => {
     void loadInfo();
   }, [loadInfo]);
+
+  const loadModels = useCallback(async () => {
+    if (!window.qingjian) {
+      setModelsLoading(false);
+      return;
+    }
+    try {
+      setModels(await window.qingjian.listModels());
+    } catch (error: unknown) {
+      showToast(`读取本地模型失败：${String(error)}`);
+    } finally {
+      setModelsLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadModels();
+    if (!window.qingjian) return;
+    return window.qingjian.onModelEvent((event) => {
+      setModelEvent(event);
+      if (event.state === 'ready' || event.state === 'failed' || event.state === 'canceled') void loadModels();
+    });
+  }, [loadModels]);
+
+  const withModelBusy = useCallback(
+    async (id: string, action: () => Promise<unknown>, successText?: string) => {
+      setModelBusyId(id);
+      try {
+        await action();
+        if (successText) showToast(successText, 'success');
+      } catch (error: unknown) {
+        const raw = error instanceof Error ? error.message : String(error);
+        showToast(raw.replace(/^Error invoking remote method '[^']+':\s*/, '').replace(/^Error:\s*/, ''));
+      } finally {
+        setModelBusyId(null);
+        void loadModels();
+      }
+    },
+    [loadModels, showToast],
+  );
 
   return (
     <div className="page">
@@ -147,13 +206,123 @@ export default function SettingsPage() {
       </section>
 
       <section className="panel">
+        <div className="panel-head">
+          <h2 className="panel-title">本地模型（智能字幕）</h2>
+          <button
+            type="button"
+            className="button button-ghost button-small"
+            onClick={() => void loadModels()}
+            disabled={!hasBridge}
+          >
+            刷新
+          </button>
+        </div>
+        <p className="hint">
+          模型不内置，首次使用按需下载；模型目录独立于项目，删除不影响项目与字幕。识别与翻译完全本地，仅下载需要联网。
+        </p>
+        {modelsLoading && !models ? (
+          <p className="muted">读取模型状态…</p>
+        ) : models ? (
+          <>
+            <p className="muted small">
+              默认组合：{models.totalHint}
+              {` · 默认 ASR 档位 ${models.defaultAsrTier}`}
+            </p>
+            <p className={models.disk.ok ? 'hint small' : 'hint small danger'}>{models.disk.message}</p>
+            <p className="hint small">
+              引擎检测：whisper.cpp {models.asrEngineAvailable ? '可用' : '未检测到'} · Opus-MT{' '}
+              {models.translateEngineAvailable ? '可用' : '未检测到'}。
+              {!models.downloadSourceConfigured ? ` ${models.downloadSourceNote}` : ''}
+            </p>
+            <div className="copy-list">
+              {models.models.map((model) => {
+                const downloading = modelEvent?.id === model.id && modelEvent.state === 'downloading';
+                return (
+                  <div key={model.id} className="copy-row">
+                    <div className="copy-info">
+                      <p className="copy-name">
+                        {model.label} <span className={modelBadgeClass(model.state)}>{MODEL_STATE_LABEL[model.state]}</span>
+                        {model.required ? <span className="badge">默认组合</span> : null}
+                      </p>
+                      <p className="muted small">
+                        {model.approxLabel}
+                        {model.sizeBytes > 0 ? ` · 占用 ${formatModelBytes(model.sizeBytes)}` : ''}
+                        {model.partialBytes > 0 ? ` · .part ${formatModelBytes(model.partialBytes)}` : ''}
+                        {model.state !== 'missing' ? ` · ${model.message}` : ''}
+                      </p>
+                      {downloading ? (
+                        <div className="export-progress-bar">
+                          <span style={{ width: `${Math.min(100, Math.max(0, modelEvent?.progress ?? 0))}%` }} />
+                        </div>
+                      ) : null}
+                    </div>
+                    <div className="copy-actions">
+                      {downloading ? (
+                        <button
+                          type="button"
+                          className="button button-small button-ghost"
+                          onClick={() => void window.qingjian?.cancelModelDownload(model.id)}
+                        >
+                          取消
+                        </button>
+                      ) : (
+                        <button
+                          type="button"
+                          className="button button-small"
+                          disabled={
+                            modelBusyId !== null || !models.downloadSourceConfigured || model.state === 'ready'
+                          }
+                          title={
+                            models.downloadSourceConfigured
+                              ? '从配置的模型源下载（保留 .part 可续传）'
+                              : '未配置下载源，可用“导入”离线安装'
+                          }
+                          onClick={() =>
+                            void withModelBusy(model.id, () => window.qingjian!.downloadModel(model.id), '模型下载完成')
+                          }
+                        >
+                          下载
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        className="button button-small"
+                        disabled={modelBusyId !== null}
+                        onClick={() =>
+                          void withModelBusy(model.id, () => window.qingjian!.importLocalModel(model.id), '模型已导入')
+                        }
+                      >
+                        导入
+                      </button>
+                      <button
+                        type="button"
+                        className="button button-small button-ghost"
+                        disabled={modelBusyId !== null || (model.state !== 'ready' && model.partialBytes === 0)}
+                        onClick={() => void withModelBusy(model.id, () => window.qingjian!.deleteModel(model.id), '模型已删除')}
+                      >
+                        删除
+                      </button>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+          </>
+        ) : (
+          <p className="muted">暂无模型数据</p>
+        )}
+      </section>
+
+      <section className="panel">
         <h2 className="panel-title">存储与缓存</h2>
         <ul className="plain-list">
           <li>项目文件：单个 UTF-8 JSON（.qjproj），自动保存 + 1 个备份，删除前确认（V1 不提供撤销）。</li>
-          <li>本地模型：首次使用下载，默认 ASR small + Opus-MT int8 约 350–500MB（以 POC-03 manifest 为准）。</li>
+          <li>本地模型：首次使用按需下载，默认 ASR small + Opus-MT int8 约 350–500MB（以 POC-03 manifest 为准）。</li>
           <li>缓存：缩略图 / 波形 / H.265 4K 预览副本，可清理，不影响原始素材与项目。</li>
         </ul>
-        <p className="hint">模型下载与模型缓存清理在 M3 接入。</p>
+        <p className="hint">
+          模型下载、校验、删除与占用空间在“本地模型”面板管理；ASR/翻译检查点保留在缓存目录，可在编辑器“智能字幕”弹窗中清除。
+        </p>
       </section>
 
       <section className="panel">

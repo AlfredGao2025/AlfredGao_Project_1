@@ -5,6 +5,8 @@ import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron';
 import { IPC_CHANNELS, toAppMediaUrl } from '../../shared/ipc';
 import type {
   AppInfo,
+  AsrStartRequest,
+  AsrStartResult,
   ExportPrecheckInput,
   ExportPrecheckResult,
   ExportStartRequest,
@@ -12,6 +14,8 @@ import type {
   GeneratePreviewInput,
   ImportMediaResult,
   LoadProjectResult,
+  LocalModelInfo,
+  ModelOverview,
   PosterRequest,
   PosterResult,
   PreviewCopyEntry,
@@ -20,6 +24,8 @@ import type {
   RejectedImport,
   RelocateResult,
   SaveProjectResult,
+  TranslationStartRequest,
+  TranslationStartResult,
 } from '../../shared/ipc';
 import { APP_NAME } from '../../shared/constants';
 import { createId } from '../../shared/project';
@@ -45,6 +51,31 @@ import {
   subscribeExportEvents,
 } from './export';
 import { detectSubtitleFont } from './fonts';
+import {
+  cancelAsr,
+  clearAsrCheckpoint,
+  getAsrResult,
+  getAsrStatus,
+  startAsr,
+  subscribeAsrEvents,
+} from './asr';
+import {
+  cancelTranslation,
+  clearTranslationCheckpoint,
+  getTranslationResult,
+  getTranslationStatus,
+  startTranslation,
+  subscribeTranslationEvents,
+} from './translate';
+import {
+  cancelModelDownload,
+  cleanupModelResidue,
+  deleteModel,
+  downloadModel,
+  importLocalModel,
+  modelOverview,
+  subscribeModelEvents,
+} from './models';
 import {
   cancelPreview,
   cleanupPreviewCache,
@@ -284,8 +315,9 @@ export function registerIpcHandlers(): void {
   // 启动清理（JOB-03）：预览副本 .part 与导出残留（.part/ASS）
   void cleanupPreviewCache();
   void cleanupExportResidue();
+  void cleanupModelResidue();
 
-  // 预览副本 / 导出进度统一广播给所有窗口
+  // 预览副本 / 导出 / 模型 / 智能字幕进度统一广播给所有窗口
   subscribePreviewEvents((event) => {
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send(IPC_CHANNELS.previewEvent, event);
@@ -294,6 +326,21 @@ export function registerIpcHandlers(): void {
   subscribeExportEvents((event) => {
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send(IPC_CHANNELS.exportEvent, event);
+    }
+  });
+  subscribeModelEvents((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC_CHANNELS.modelEvent, event);
+    }
+  });
+  subscribeAsrEvents((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC_CHANNELS.asrEvent, event);
+    }
+  });
+  subscribeTranslationEvents((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC_CHANNELS.translateEvent, event);
     }
   });
 
@@ -448,4 +495,66 @@ export function registerIpcHandlers(): void {
       return missing;
     },
   );
+
+  // ---------- M3：本地模型 / 语音识别 / 翻译 ----------
+
+  ipcMain.handle(IPC_CHANNELS.modelsList, async (): Promise<ModelOverview> => modelOverview());
+
+  ipcMain.handle(IPC_CHANNELS.modelDownload, async (_event, id: string): Promise<void> => {
+    await downloadModel(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.modelCancel, async (_event, id: string): Promise<void> => {
+    cancelModelDownload(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.modelDelete, async (_event, id: string): Promise<void> => {
+    await deleteModel(id);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.modelImport,
+    async (_event, id: string): Promise<LocalModelInfo | null> => importLocalModel(id),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.asrStart,
+    async (_event, request: AsrStartRequest): Promise<AsrStartResult> => startAsr(request),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.asrCancel, async (_event, jobId: string): Promise<void> => {
+    cancelAsr(jobId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.asrStatus, async (_event, projectId: string) => getAsrStatus(projectId));
+
+  ipcMain.handle(IPC_CHANNELS.asrResult, async (_event, projectId: string) => getAsrResult(projectId));
+
+  ipcMain.handle(IPC_CHANNELS.asrClear, async (_event, projectId: string): Promise<void> => {
+    await clearAsrCheckpoint(projectId);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.translateStart,
+    async (_event, request: TranslationStartRequest): Promise<TranslationStartResult> =>
+      startTranslation(request),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.translateCancel, async (_event, jobId: string): Promise<void> => {
+    cancelTranslation(jobId);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.translateStatus,
+    async (_event, projectId: string) => getTranslationStatus(projectId),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.translateResult,
+    async (_event, projectId: string) => getTranslationResult(projectId),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.translateClear, async (_event, projectId: string): Promise<void> => {
+    await clearTranslationCheckpoint(projectId);
+  });
 }

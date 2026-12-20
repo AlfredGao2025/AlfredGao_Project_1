@@ -5,6 +5,8 @@ import { handleAppMediaProtocol, registerAppMediaSchemePrivilege } from './app-m
 import { registerIpcHandlers } from './ipc';
 import { cancelAllExports } from './export';
 import { cancelAllPreviews } from './preview-copies';
+import { cancelAllAsr } from './asr';
+import { cancelAllTranslations } from './translate';
 
 /**
  * 应用入口（M0 DESK-01）
@@ -81,10 +83,12 @@ if (!hasSingleInstanceLock) {
     });
   });
 
-  // 退出前终止后台预览副本生成，避免留下 .part
+  // 退出前终止后台任务，避免留下子进程与临时 WAV
   app.on('before-quit', () => {
     cancelAllPreviews();
     cancelAllExports();
+    cancelAllAsr();
+    cancelAllTranslations();
   });
 
   app.on('window-all-closed', () => {

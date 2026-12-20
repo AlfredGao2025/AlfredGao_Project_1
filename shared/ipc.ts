@@ -1,6 +1,9 @@
 import type { ExportPresetId } from './constants';
 import type { MediaAsset, ProjectFile } from './types';
 import type { SpaceAssessment } from './export';
+import type { AsrLanguage, AsrSegment } from './asr';
+import type { AsrTier, ModelState } from './models';
+import type { TranslateLanguage, TranslationLineResult } from './translate';
 
 /**
  * 主进程 ↔ 渲染进程的 IPC 契约（typed IPC 的唯一来源）。
@@ -32,6 +35,24 @@ export const IPC_CHANNELS = {
   exportEvent: 'export:event',
   exportStatus: 'export:status',
   srtSave: 'srt:save',
+  modelsList: 'models:list',
+  modelDownload: 'models:download',
+  modelCancel: 'models:cancel',
+  modelDelete: 'models:delete',
+  modelImport: 'models:import',
+  modelEvent: 'models:event',
+  asrStart: 'asr:start',
+  asrCancel: 'asr:cancel',
+  asrStatus: 'asr:status',
+  asrResult: 'asr:result',
+  asrClear: 'asr:clear',
+  asrEvent: 'asr:event',
+  translateStart: 'translate:start',
+  translateCancel: 'translate:cancel',
+  translateStatus: 'translate:status',
+  translateResult: 'translate:result',
+  translateClear: 'translate:clear',
+  translateEvent: 'translate:event',
 } as const;
 
 /** 字幕字体检测结果（ASS 与预览共用字体名） */
@@ -251,6 +272,198 @@ export interface ExportStartResult {
   outputPath: string;
 }
 
+// ---------- M3 本地模型 / ASR / 翻译 ----------
+
+/** 本地模型条目（设置页与智能字幕弹窗共用） */
+export interface LocalModelInfo {
+  id: string;
+  kind: 'asr' | 'translate';
+  tier?: AsrTier;
+  label: string;
+  version: string;
+  fileName: string;
+  approxLabel: string;
+  approxBytes: number;
+  required: boolean;
+  /** 是否属于默认组合（ASR small + Opus-MT int8） */
+  defaultSelected: boolean;
+  state: ModelState;
+  sizeBytes: number;
+  partialBytes: number;
+  message: string;
+}
+
+export interface ModelDiskState {
+  ok: boolean;
+  freeBytes: number;
+  requiredBytes: number;
+  suggestedBytes: number;
+  message: string;
+}
+
+/** 模型仓库总览：状态、体积口径、引擎检测与下载源检测 */
+export interface ModelOverview {
+  modelsPath: string;
+  models: LocalModelInfo[];
+  defaultAsrTier: AsrTier;
+  /** 默认组合体积提示（约 350–500MB，以 POC-03 manifest 为准） */
+  totalHint: string;
+  /** 本地/离线/不上传说明 */
+  localNotice: string;
+  /** V1 不提供 large/Qwen 的说明 */
+  excludedNotice: string;
+  /** whisper.cpp 可执行文件是否检测到 */
+  asrEngineAvailable: boolean;
+  /** Opus-MT 运行时是否检测到 */
+  translateEngineAvailable: boolean;
+  /** 真实引擎不可用时的内置演示引擎说明 */
+  demoEngineNote: string;
+  disk: ModelDiskState;
+  /** 是否配置了模型下载源（QINGJIAN_MODEL_BASE_URL） */
+  downloadSourceConfigured: boolean;
+  downloadSourceNote: string;
+}
+
+export type ModelEventState = 'downloading' | 'verifying' | 'ready' | 'failed' | 'canceled';
+
+export interface ModelProgressEvent {
+  id: string;
+  state: ModelEventState;
+  /** 0–100 */
+  progress: number;
+  receivedBytes: number;
+  totalBytes?: number;
+  error?: string;
+}
+
+export interface AsrStartRequest {
+  project: ProjectFile;
+  tier: AsrTier;
+  language: AsrLanguage;
+  /** 真实引擎不可用时是否允许使用内置演示引擎（必须由用户显式确认） */
+  allowDemo: boolean;
+}
+
+export type AsrEngineId = 'whisper' | 'demo';
+
+export interface AsrStartResult {
+  jobId: string;
+  engine: AsrEngineId;
+  chunkCount: number;
+  /** 是否从已有检查点续跑 */
+  resumed: boolean;
+}
+
+export type AsrStage = 'preparing' | 'extracting' | 'recognizing' | 'merging' | 'done';
+
+export interface AsrProgressEvent {
+  jobId: string;
+  stage: AsrStage;
+  /** 0–100 */
+  progress: number;
+  chunkIndex: number;
+  chunkCount: number;
+  /** 当前处理到第几个视频片段（1 起） */
+  clipIndex?: number;
+  clipCount?: number;
+  outTimeMs: number;
+  durationMs: number;
+  /** 实时倍率（演示引擎不提供） */
+  speed?: number;
+  etaMs?: number | null;
+  engine: AsrEngineId;
+  message?: string;
+  /** 耗时超出预估：提示“切换 base”，可继续等待或取消 */
+  slowHint?: boolean;
+  done?: boolean;
+  canceled?: boolean;
+  error?: string;
+}
+
+export interface AsrResult {
+  jobId: string;
+  projectId: string;
+  engine: AsrEngineId;
+  tier: AsrTier;
+  language: AsrLanguage;
+  /** 识别语言（auto 时由引擎检测；演示引擎固定 zh） */
+  detectedLanguage: string;
+  segments: AsrSegment[];
+  chunkCount: number;
+  completedChunks: number;
+  status: 'running' | 'done' | 'canceled' | 'failed';
+  updatedAt: string;
+  error?: string;
+}
+
+export interface AsrRuntimeStatus {
+  active: boolean;
+  lastEvent: AsrProgressEvent | null;
+  /** 当前项目的检查点摘要（有检查点即可续跑） */
+  checkpoint: AsrResult | null;
+}
+
+export interface TranslationStartRequest {
+  project: ProjectFile;
+  language: TranslateLanguage;
+  /** 真实引擎不可用时是否允许使用内置演示引擎（必须由用户显式确认） */
+  allowDemo: boolean;
+  /** 仅重试失败行（完成后可重试，不重跑已完成批） */
+  retryFailed?: boolean;
+}
+
+export type TranslationEngineId = 'opus' | 'demo';
+
+export interface TranslationStartResult {
+  jobId: string;
+  engine: TranslationEngineId;
+  lineCount: number;
+  batchCount: number;
+  resumed: boolean;
+}
+
+export type TranslationStage = 'preparing' | 'translating' | 'applying' | 'done';
+
+export interface TranslationProgressEvent {
+  jobId: string;
+  stage: TranslationStage;
+  /** 0–100 */
+  progress: number;
+  batchIndex: number;
+  batchCount: number;
+  lineCount: number;
+  doneLines: number;
+  failedLines: number;
+  etaMs?: number | null;
+  engine: TranslationEngineId;
+  message?: string;
+  done?: boolean;
+  canceled?: boolean;
+  error?: string;
+}
+
+export interface TranslationResult {
+  jobId: string;
+  projectId: string;
+  engine: TranslationEngineId;
+  sourceLanguage: TranslateLanguage;
+  targetLanguage: 'zh';
+  status: 'running' | 'done' | 'canceled' | 'failed';
+  lines: TranslationLineResult[];
+  lineCount: number;
+  failedCount: number;
+  batchCount: number;
+  completedBatches: number;
+  updatedAt: string;
+  error?: string;
+}
+
+export interface TranslationRuntimeStatus {
+  active: boolean;
+  lastEvent: TranslationProgressEvent | null;
+  checkpoint: TranslationResult | null;
+}
+
 /** preload 暴露给渲染进程的 API */
 export interface QingJianApi {
   getAppInfo(): Promise<AppInfo>;
@@ -295,6 +508,34 @@ export interface QingJianApi {
   getExportStatus(): Promise<ExportRuntimeStatus>;
   /** SRT 保存对话框（UTF-8） */
   saveSrt(content: string, defaultName: string): Promise<{ saved: boolean; path?: string }>;
+  /** 本地模型仓库总览（状态/体积/引擎检测/磁盘） */
+  listModels(): Promise<ModelOverview>;
+  /** 下载指定模型（保留 .part 可续传；未配置下载源时给出可读错误） */
+  downloadModel(id: string): Promise<void>;
+  /** 取消模型下载（保留 .part） */
+  cancelModelDownload(id: string): Promise<void>;
+  /** 删除模型文件与未完成 .part */
+  deleteModel(id: string): Promise<void>;
+  /** 选择本地模型文件导入（离线环境可用） */
+  importLocalModel(id: string): Promise<LocalModelInfo | null>;
+  /** 订阅模型下载进度，返回取消订阅函数 */
+  onModelEvent(callback: (event: ModelProgressEvent) => void): () => void;
+  /** 开始/继续本地语音识别（只识别 V1 原声，分块检查点续跑） */
+  startAsr(request: AsrStartRequest): Promise<AsrStartResult>;
+  cancelAsr(jobId: string): Promise<void>;
+  /** 查询项目识别状态（用于重新打开后继续/查看结果） */
+  getAsrStatus(projectId: string): Promise<AsrRuntimeStatus>;
+  getAsrResult(projectId: string): Promise<AsrResult | null>;
+  /** 清除识别检查点与当前块 WAV */
+  clearAsrCheckpoint(projectId: string): Promise<void>;
+  onAsrEvent(callback: (event: AsrProgressEvent) => void): () => void;
+  /** 开始/继续本地翻译（200 行/批检查点续跑，中→中跳过） */
+  startTranslation(request: TranslationStartRequest): Promise<TranslationStartResult>;
+  cancelTranslation(jobId: string): Promise<void>;
+  getTranslationStatus(projectId: string): Promise<TranslationRuntimeStatus>;
+  getTranslationResult(projectId: string): Promise<TranslationResult | null>;
+  clearTranslationCheckpoint(projectId: string): Promise<void>;
+  onTranslationEvent(callback: (event: TranslationProgressEvent) => void): () => void;
 }
 
 /** app-media:// 自定义协议名 */

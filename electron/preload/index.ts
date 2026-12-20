@@ -1,6 +1,14 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC_CHANNELS, toAppMediaUrl } from '../../shared/ipc';
-import type { AppInfo, ExportProgressEvent, PreviewProgressEvent, QingJianApi } from '../../shared/ipc';
+import type {
+  AppInfo,
+  AsrProgressEvent,
+  ExportProgressEvent,
+  ModelProgressEvent,
+  PreviewProgressEvent,
+  QingJianApi,
+  TranslationProgressEvent,
+} from '../../shared/ipc';
 
 /**
  * preload：通过 contextBridge 暴露最小 API（contextIsolation: true，无 Node 直通）。
@@ -40,6 +48,36 @@ const api: QingJianApi = {
   },
   getExportStatus: () => ipcRenderer.invoke(IPC_CHANNELS.exportStatus),
   saveSrt: (content, defaultName) => ipcRenderer.invoke(IPC_CHANNELS.srtSave, content, defaultName),
+  listModels: () => ipcRenderer.invoke(IPC_CHANNELS.modelsList),
+  downloadModel: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelDownload, id),
+  cancelModelDownload: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelCancel, id),
+  deleteModel: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelDelete, id),
+  importLocalModel: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelImport, id),
+  onModelEvent: (callback) => {
+    const listener = (_event: IpcRendererEvent, payload: ModelProgressEvent) => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.modelEvent, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.modelEvent, listener);
+  },
+  startAsr: (request) => ipcRenderer.invoke(IPC_CHANNELS.asrStart, request),
+  cancelAsr: (jobId) => ipcRenderer.invoke(IPC_CHANNELS.asrCancel, jobId),
+  getAsrStatus: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.asrStatus, projectId),
+  getAsrResult: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.asrResult, projectId),
+  clearAsrCheckpoint: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.asrClear, projectId),
+  onAsrEvent: (callback) => {
+    const listener = (_event: IpcRendererEvent, payload: AsrProgressEvent) => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.asrEvent, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.asrEvent, listener);
+  },
+  startTranslation: (request) => ipcRenderer.invoke(IPC_CHANNELS.translateStart, request),
+  cancelTranslation: (jobId) => ipcRenderer.invoke(IPC_CHANNELS.translateCancel, jobId),
+  getTranslationStatus: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.translateStatus, projectId),
+  getTranslationResult: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.translateResult, projectId),
+  clearTranslationCheckpoint: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.translateClear, projectId),
+  onTranslationEvent: (callback) => {
+    const listener = (_event: IpcRendererEvent, payload: TranslationProgressEvent) => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.translateEvent, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.translateEvent, listener);
+  },
 };
 
 contextBridge.exposeInMainWorld('qingjian', api);

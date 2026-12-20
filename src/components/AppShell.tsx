@@ -41,7 +41,7 @@ export default function AppShell() {
         <div className="sidebar-bottom">
           <ExportDock />
           <div className="sidebar-footer">
-            <span className="tag">M2 字幕与导出</span>
+            <span className="tag">M3 智能字幕</span>
             <span className="muted">v0.1.0</span>
           </div>
         </div>
