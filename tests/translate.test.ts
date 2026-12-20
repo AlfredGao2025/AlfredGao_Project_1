@@ -11,6 +11,7 @@ import {
   normalizeLanguage,
   pendingLineIndexes,
   planTranslationBatches,
+  resolveTranslationSource,
   resumeTranslation,
   translationSignature,
 } from '../shared/translate';
@@ -132,6 +133,7 @@ describe('译文回写（TR-03/04）', () => {
     expect(outcome.subtitles[0]).toMatchObject({
       text: '你好',
       sourceText: 'Hello',
+      sourceLang: 'en',
       translated: true,
       lang: 'zh',
     });
@@ -149,6 +151,48 @@ describe('译文回写（TR-03/04）', () => {
     const again = applyTranslationResults(translated, [{ id: 'a', text: '您好' }]).subtitles;
     expect(again[0].sourceText).toBe('Hello');
     expect(again[0].text).toBe('您好');
+  });
+
+  it('仅导入成功行时失败行完全不改动；discard 全部保留原文', () => {
+    const successOnly = applyTranslationResults(
+      items,
+      [
+        { id: 'a', text: '你好' },
+        { id: 'b', error: '翻译失败' },
+      ],
+      'success-only',
+    );
+    expect(successOnly.translated).toBe(1);
+    expect(successOnly.failed).toBe(0);
+    expect(successOnly.subtitles[1]).toEqual(items[1]);
+
+    const discard = applyTranslationResults(
+      items,
+      [{ id: 'a', text: '你好' }],
+      'discard',
+    );
+    expect(discard.translated).toBe(0);
+    expect(discard.subtitles).toEqual(items);
+  });
+
+  it('单条重译取只读原文与源语言，中文字幕跳过', () => {
+    const translated: Subtitle = {
+      id: 'a',
+      startMs: 0,
+      endMs: 1000,
+      text: '你好',
+      sourceText: 'Hello',
+      sourceLang: 'en',
+      translated: true,
+      lang: 'zh',
+    };
+    expect(resolveTranslationSource(translated)).toEqual({ id: 'a', text: 'Hello', lang: 'en' });
+    expect(resolveTranslationSource(items[2])).toBeNull();
+    expect(resolveTranslationSource({ ...items[0], text: '   ' })).toBeNull();
+    // 旧项目缺少 sourceLang 时按原文推断（拉丁字母→en）
+    expect(resolveTranslationSource({ ...translated, sourceLang: undefined })?.lang).toBe('en');
+    expect(resolveTranslationSource({ ...translated, sourceLang: undefined, sourceText: 'こんにちは' })?.lang).toBe('ja');
+    expect(resolveTranslationSource({ ...translated, sourceLang: undefined, sourceText: '123' })?.lang).toBe('auto');
   });
 
   it('演示翻译引擎覆盖内置语料并明确标注回退', () => {

@@ -122,6 +122,81 @@ describe('字幕校对与结构编辑（SUB-02）', () => {
     expect(result.project.subtitles[0]).toMatchObject({ startMs: 0, endMs: 6000, text: '第一句第二句' });
   });
 
+  it('合并已翻译字幕时同时拼接原文与源语言', () => {
+    const project = withSubtitles();
+    const translated: ProjectFile = {
+      ...project,
+      subtitles: [
+        {
+          id: 's1',
+          startMs: 0,
+          endMs: 3000,
+          text: '第一句译文',
+          sourceText: 'First',
+          sourceLang: 'en',
+          translated: true,
+          lang: 'zh',
+        },
+        {
+          id: 's2',
+          startMs: 3000,
+          endMs: 6000,
+          text: '第二句译文',
+          sourceText: 'Second',
+          sourceLang: 'en',
+          translated: true,
+          lang: 'zh',
+        },
+      ],
+    };
+    const result = mergeSubtitleWithNext(translated, 's1');
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.project.subtitles[0]).toMatchObject({
+      text: '第一句译文第二句译文',
+      sourceText: 'First Second',
+      sourceLang: 'en',
+      translated: true,
+    });
+  });
+
+  it('拆分已翻译字幕时保留两段原文；编辑译文不清空原文', () => {
+    const project = withSubtitles();
+    const translated: ProjectFile = {
+      ...project,
+      subtitles: [
+        {
+          id: 's1',
+          startMs: 0,
+          endMs: 3000,
+          text: '你好世界',
+          sourceText: 'Hello world',
+          sourceLang: 'en',
+          translated: true,
+          lang: 'zh',
+        },
+      ],
+    };
+    const split = splitSubtitle(translated, 's1', 1500);
+    expect(split.ok).toBe(true);
+    if (!split.ok) return;
+    const parts = split.project.subtitles.filter((item) => item.startMs < 3000);
+    expect(parts).toHaveLength(2);
+    expect(parts[0].sourceText).toBe('Hello');
+    expect(parts[1].sourceText).toBe('world');
+    expect(parts.every((item) => item.sourceLang === 'en')).toBe(true);
+
+    const edited = updateSubtitleText(translated, 's1', '您好世界');
+    expect(edited.ok).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.project.subtitles[0]).toMatchObject({
+      text: '您好世界',
+      sourceText: 'Hello world',
+      sourceLang: 'en',
+      translated: true,
+    });
+  });
+
   it('按播放头拆分且两段不重叠', () => {
     const project = withSubtitles();
     const result = splitSubtitle(project, 's1', 1200);

@@ -32,6 +32,8 @@ interface InspectorPaneProps {
   onNudgeSubtitle: (action: 'left' | 'right' | 'shorter' | 'longer') => void;
   onMergeSubtitle: () => void;
   onSplitSubtitle: () => void;
+  /** 单条重译：返回结果消息，不抛出到 UI */
+  onRetranslateSubtitle: () => Promise<{ ok: boolean; message: string }>;
 }
 
 /** 检查器（03 §3.4）：片段属性、音量/淡入淡出（AUD-01）与编辑按钮 */
@@ -54,14 +56,21 @@ export default function InspectorPane({
   onNudgeSubtitle,
   onMergeSubtitle,
   onSplitSubtitle,
+  onRetranslateSubtitle,
 }: InspectorPaneProps) {
   const subtitle =
     selection?.kind === 'subtitle' ? project.subtitles.find((item) => item.id === selection.id) : undefined;
   const [textDraft, setTextDraft] = useState(subtitle?.text ?? '');
+  const [retranslating, setRetranslating] = useState(false);
+  const [retranslateNotice, setRetranslateNotice] = useState<{ ok: boolean; message: string } | null>(null);
 
   useEffect(() => {
     if (subtitle) setTextDraft(subtitle.text);
   }, [subtitle?.id, subtitle?.text]);
+
+  useEffect(() => {
+    setRetranslateNotice(null);
+  }, [subtitle?.id]);
 
   if (selection?.kind === 'subtitle') {
     if (!subtitle) {
@@ -80,9 +89,19 @@ export default function InspectorPane({
           <span className="track-tag track-tag-subtitle">S1 字幕</span>
         </div>
 
+        {subtitle.sourceText ? (
+          <div className="field">
+            <div className="field-head">
+              <span>原文（只读）</span>
+              <span className="field-value">{subtitle.sourceLang ?? subtitle.lang}</span>
+            </div>
+            <div className="subtitle-source">{subtitle.sourceText}</div>
+          </div>
+        ) : null}
+
         <div className="field">
           <div className="field-head">
-            <label htmlFor="subtitle-text">文本</label>
+            <label htmlFor="subtitle-text">{subtitle.sourceText ? '译文（可编辑）' : '文本'}</label>
             <span className="field-value">
               {subtitle.startMs / 1000}s – {subtitle.endMs / 1000}s
             </span>
@@ -101,8 +120,43 @@ export default function InspectorPane({
               onSubtitleText(textDraft);
             }}
           />
-          <p className="hint small">空内容失焦会恢复上一个有效文本。</p>
+          <p className="hint small">
+            {subtitle.sourceText
+              ? '原文只读；译文可编辑，空内容失焦会恢复上一个有效译文。'
+              : '空内容失焦会恢复上一个有效文本。'}
+          </p>
         </div>
+
+        {subtitle.translationFailed ? (
+          <p className="inline-error">上次翻译失败，已保留原文；可重试失败项或手动编辑译文。</p>
+        ) : null}
+
+        {subtitle.sourceText ? (
+          <div className="inspector-actions">
+            <button
+              type="button"
+              className="button button-small"
+              disabled={retranslating}
+              onClick={() => {
+                setRetranslating(true);
+                setRetranslateNotice(null);
+                void onRetranslateSubtitle()
+                  .then((result) => setRetranslateNotice(result))
+                  .finally(() => setRetranslating(false));
+              }}
+            >
+              {retranslating ? '重译中…' : '重新翻译本条'}
+            </button>
+          </div>
+        ) : null}
+        {retranslateNotice ? (
+          <p className={retranslateNotice.ok ? 'hint small' : 'inline-error'}>
+            {retranslateNotice.message}
+          </p>
+        ) : null}
+        {subtitle.sourceText ? (
+          <p className="hint small">单条重译只更新该条译文，原文与时间不变；可使用本地 Opus-MT 或演示引擎。</p>
+        ) : null}
 
         <div className="subtitle-time-grid">
           <label className="field">

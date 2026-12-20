@@ -16,6 +16,9 @@ export const TRANSLATE_BATCH_SIZE = 200;
 /** 目标语言：V1 固定中文 */
 export const TRANSLATE_TARGET_LANGUAGE = 'zh';
 
+/** 演示翻译引擎的用户确认状态（localStorage）：单条重译沿用同一确认 */
+export const ALLOW_DEMO_TRANSLATE_KEY = 'qj.allow-demo-translate';
+
 export type TranslateLanguage = 'auto' | 'zh' | 'en' | 'ja';
 
 export const TRANSLATE_LANGUAGES: { id: TranslateLanguage; label: string }[] = [
@@ -266,6 +269,14 @@ export interface ApplyTranslationOutcome {
 }
 
 /**
+ * 回写方式（TR-03）：
+ * - keep-source：成功行写译文，失败行保留原文并标记（默认，可重试）；
+ * - success-only：只导入成功行，失败行完全不改动；
+ * - discard：全部保留原文，不写入任何译文（放弃本次结果）。
+ */
+export type TranslationApplyMode = 'keep-source' | 'success-only' | 'discard';
+
+/**
  * 回写译文：
  * - 成功：text 改为译文，sourceText 保留原文，translated=true；
  * - 失败：保留原文并标记 translationFailed=true（可重试）；
@@ -274,7 +285,12 @@ export interface ApplyTranslationOutcome {
 export function applyTranslationResults(
   subtitles: Subtitle[],
   results: TranslationLineResult[],
+  mode: TranslationApplyMode = 'keep-source',
 ): ApplyTranslationOutcome {
+  if (mode === 'discard') {
+    return { subtitles, translated: 0, failed: 0, unchanged: subtitles.length };
+  }
+
   const byId = new Map(results.map((result) => [result.id, result]));
   let translated = 0;
   let failed = 0;
@@ -292,15 +308,21 @@ export function applyTranslationResults(
         ...item,
         text: result.text.trim(),
         sourceText: item.sourceText ?? item.text,
+        sourceLang: item.sourceLang ?? normalizeLanguage(item.lang),
         translated: true,
         translationFailed: false,
         lang: TRANSLATE_TARGET_LANGUAGE,
       };
     }
+    if (mode === 'success-only') {
+      unchanged += 1;
+      return item;
+    }
     failed += 1;
     return {
       ...item,
       sourceText: item.sourceText ?? item.text,
+      sourceLang: item.sourceLang ?? normalizeLanguage(item.lang),
       translationFailed: true,
       translated: false,
     };
@@ -309,9 +331,36 @@ export function applyTranslationResults(
   return { subtitles: next, translated, failed, unchanged };
 }
 
-/** 粗略预计翻译耗时（ms）：200 行约 2 分钟，仅用于进度页提示 */
+/**
+ * 单条重译的原文来源（TR-04）：
+ * - 优先 sourceText（已翻译字幕），否则 text；
+ * - 中文原文返回 null（中→中不调用翻译）；
+ * - 旧项目缺少 sourceLang 时按文本推断（假名→ja、拉丁字母→en、其余 auto）。
+ */
+export function resolveTranslationSource(subtitle: Subtitle): TranslationLine | null {
+  const text = (subtitle.sourceText ?? subtitle.text).trim();
+  if (!text) return null;
+  const lang = normalizeLanguage(subtitle.sourceLang ?? subtitle.lang);
+  if (lang === 'zh' && !subtitle.sourceText) return null;
+  if (lang !== 'zh') return { id: subtitle.id, text, lang };
+  return { id: subtitle.id, text, lang: inferSourceLanguage(text) };
+}
+
+/** 旧项目源语言兜底推断：只用于单条重译，不改变已保存字幕 */
+export function inferSourceLanguage(text: string): string {
+  if (/[\u3040-\u30ff]/.test(text)) return 'ja';
+  if (/[A-Za-z]/.test(text)) return 'en';
+  return 'auto';
+}
+
+/** 演示译文标记：用于判断单条重译是否继续走演示引擎 */
+export function isDemoTranslationText(text: string): boolean {
+  return text.trimStart().startsWith('[演示]');
+}
+
+/** 粗略预计翻译耗时（ms）：约 600ms/行（200 行约 2 分钟，仅用于进度页提示） */
 export function estimateTranslationTimeMs(lineCount: number): number {
-  return Math.max(1000, Math.round(lineCount * 350));
+  return Math.max(1000, Math.round(lineCount * 600));
 }
 
 /**

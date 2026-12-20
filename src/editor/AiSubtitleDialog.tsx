@@ -8,10 +8,13 @@ import {
 } from '@shared/asr';
 import { ASR_TIERS, DEFAULT_ASR_TIER, asrTierLabel, formatModelBytes, type AsrTier } from '@shared/models';
 import {
+  ALLOW_DEMO_TRANSLATE_KEY,
   TRANSLATE_LANGUAGES,
   applyTranslationResults,
   buildTranslationLines,
+  estimateTranslationTimeMs,
   type TranslateLanguage,
+  type TranslationApplyMode,
 } from '@shared/translate';
 import { projectDurationMs } from '@shared/project';
 import { formatDuration, msToTimecode } from '@shared/time';
@@ -185,13 +188,22 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
   const [confirmImport, setConfirmImport] = useState(false);
 
   const [trLanguage, setTrLanguage] = useState<TranslateLanguage>('auto');
-  const [allowTrDemo, setAllowTrDemo] = useState(false);
+  const [allowTrDemo, setAllowTrDemo] = useState(() => {
+    try {
+      return localStorage.getItem(ALLOW_DEMO_TRANSLATE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [trBusy, setTrBusy] = useState(false);
   const [trJobId, setTrJobId] = useState<string | null>(null);
   const [trProgress, setTrProgress] = useState<TranslationProgressEvent | null>(null);
   const [trResult, setTrResult] = useState<TranslationResult | null>(null);
   const [trError, setTrError] = useState<string | null>(null);
   const [trNotice, setTrNotice] = useState<string | null>(null);
+  /** 结果预览中的译文编辑（应用前校对，M4/TR-04） */
+  const [trEdits, setTrEdits] = useState<Record<string, string>>({});
+  const [trApplyMode, setTrApplyMode] = useState<TranslationApplyMode>('keep-source');
 
   const asrJobRef = useRef<string | null>(null);
   const asrBusyRef = useRef(false);
@@ -540,17 +552,25 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
 
   const applyTranslations = useCallback(async () => {
     if (!trResult) return;
+    const editedLines = trResult.lines.map((line) => {
+      const edited = trEdits[line.id]?.trim();
+      if (edited) return { id: line.id, text: edited };
+      return line;
+    });
     const applied = applyEdit((current) => {
-      const outcome = applyTranslationResults(current.subtitles, trResult.lines);
-      if (outcome.translated === 0 && outcome.failed === 0) {
+      const outcome = applyTranslationResults(current.subtitles, editedLines, trApplyMode);
+      if (trApplyMode !== 'discard' && outcome.translated === 0 && outcome.failed === 0) {
         return { ok: false, error: '翻译结果与当前字幕不匹配（字幕可能已改动），请重新翻译' };
       }
       return {
         ok: true,
         project: { ...current, subtitles: outcome.subtitles },
-        message: `已应用译文：成功 ${outcome.translated} 行${
-          outcome.failed > 0 ? `，失败 ${outcome.failed} 行保留原文` : ''
-        }`,
+        message:
+          trApplyMode === 'discard'
+            ? '已放弃本次译文，所有字幕保持原文'
+            : `已应用译文：成功 ${outcome.translated} 行${
+                outcome.failed > 0 ? `，失败 ${outcome.failed} 行保留原文` : ''
+              }${trApplyMode === 'success-only' ? '（仅导入成功行）' : ''}`,
       };
     });
     if (!applied?.ok) return;
@@ -563,8 +583,26 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
       }
     }
     setTrResult(null);
-    setTrNotice('译文已写入字幕轨，原文保留在字幕条目中（可在右侧检查器校对）');
-  }, [applyEdit, project.id, trResult]);
+    setTrEdits({});
+    setTrNotice(
+      trApplyMode === 'discard'
+        ? '已放弃本次译文，字幕保持原文'
+        : '译文已写入字幕轨，原文保留在字幕条目中（可在右侧检查器校对/单条重译）',
+    );
+  }, [applyEdit, project.id, trApplyMode, trEdits, trResult]);
+
+  // 翻译结果更新时同步可编辑译文；用户编辑不会被进度事件覆盖（仅结果对象变化时重同步）
+  useEffect(() => {
+    if (!trResult) {
+      setTrEdits({});
+      return;
+    }
+    const next: Record<string, string> = {};
+    for (const line of trResult.lines) {
+      if (line.text) next[line.id] = line.text;
+    }
+    setTrEdits(next);
+  }, [trResult]);
 
   if (!open) return null;
 
@@ -831,7 +869,15 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                     <input
                       type="checkbox"
                       checked={allowTrDemo}
-                      onChange={(event) => setAllowTrDemo(event.target.checked)}
+                      onChange={(event) => {
+                        const checked = event.target.checked;
+                        setAllowTrDemo(checked);
+                        try {
+                          localStorage.setItem(ALLOW_DEMO_TRANSLATE_KEY, checked ? '1' : '0');
+                        } catch {
+                          // 存储不可用时不阻断当前会话
+                        }
+                      }}
                       disabled={trBusy}
                     />
                     真实引擎不可用，使用演示翻译引擎（译文带“[演示]”标记）
@@ -865,6 +911,15 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                 <p className="hint small">
                   每 200 行/批写 tr-job.json；失败或取消从第一个未完成批继续，已完成批不重跑。
                 </p>
+                {overview ? <p className="hint small">{overview.memory.message}</p> : null}
+                {translatableCount > 0 ? (
+                  <p className="hint small">
+                    预计耗时（CPU 无 GPU 参考）：约 {formatDuration(estimateTranslationTimeMs(translatableCount))}
+                    {translatableCount >= 1000
+                      ? '；180 分钟项目约 2000–3000 行，翻译约 20–30 分钟，可随时取消并从检查点继续。'
+                      : '。'}
+                  </p>
+                ) : null}
               </section>
 
               <section className="ai-section">
@@ -880,6 +935,8 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                         完成 {trProgress.doneLines}/{trProgress.lineCount} 行
                         {trProgress.failedLines > 0 ? ` · 未完成/失败 ${trProgress.failedLines}` : ''}
                         {trProgress.etaMs ? ` · 约剩 ${formatDuration(trProgress.etaMs)}` : ''}
+                        {trProgress.speed ? ` · ${trProgress.speed.toFixed(1)} 行/秒` : ''}
+                        {trProgress.elapsedMs ? ` · 已用 ${formatDuration(trProgress.elapsedMs)}` : ''}
                       </span>
                     </div>
                     <div className="export-progress-bar">
@@ -891,10 +948,23 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                 )}
                 {trNotice ? <p className="hint small">{trNotice}</p> : null}
                 {trError ? <p className="inline-error">{trError}</p> : null}
+                {!trBusy && trResult ? (
+                  <label className="field">
+                    <span className="field-head">失败行处理</span>
+                    <select
+                      className="input"
+                      value={trApplyMode}
+                      onChange={(event) => setTrApplyMode(event.target.value as TranslationApplyMode)}
+                    >
+                      <option value="keep-source">保留原文并标记（可重试）</option>
+                      <option value="success-only">仅导入成功行，失败行不动</option>
+                      <option value="discard">全部保留原文（放弃本次译文）</option>
+                    </select>
+                  </label>
+                ) : null}
 
                 <div className="ai-actions">
-                  {trBusy ? (
-                    <button
+                  {trBusy ? (                    <button
                       type="button"
                       className="button button-danger button-small"
                       onClick={() => void cancelTranslation()}
@@ -960,18 +1030,31 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                     ) : null}
                   </h3>
                   <div className="ai-preview">
-                    {trResult.lines.slice(0, 30).map((line) => (
+                    {trResult.lines.slice(0, 50).map((line) => (
                       <div key={line.id} className="ai-preview-row ai-preview-row-translate">
                         <span className="ai-preview-src">{sourceById.get(line.id) ?? '（字幕已删除）'}</span>
-                        <span className={line.error ? 'ai-preview-dst danger' : 'ai-preview-dst'}>
-                          {line.text ?? `失败：${line.error ?? '保留原文'}`}
+                        <span className="ai-preview-dst">
+                          <textarea
+                            className="textarea ai-preview-edit"
+                            rows={2}
+                            value={trEdits[line.id] ?? ''}
+                            placeholder={
+                              line.error ? '可手动填写译文，或重试失败项' : '译文'
+                            }
+                            onChange={(event) =>
+                              setTrEdits((prev) => ({ ...prev, [line.id]: event.target.value }))
+                            }
+                          />
+                          {line.error ? <span className="ai-preview-error">失败：{line.error}</span> : null}
                         </span>
                       </div>
                     ))}
                   </div>
-                  {trResult.lines.length > 30 ? (
-                    <p className="hint small">仅预览前 30 行，应用后可在字幕面板逐条校对。</p>
-                  ) : null}
+                  {trResult.lines.length > 50 ? (
+                    <p className="hint small">仅预览前 50 行；应用后可在字幕面板逐条校对与单条重译。</p>
+                  ) : (
+                    <p className="hint small">应用前可直接修改译文；清空会回退到本次翻译结果。</p>
+                  )}
                 </section>
               ) : null}
             </>

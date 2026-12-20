@@ -96,6 +96,8 @@ export interface Subtitle {
   translated?: boolean;
   /** 翻译前的原文（智能字幕翻译后保留，用于校对与重新翻译） */
   sourceText?: string;
+  /** 翻译前的源语言（翻译后 lang 变为 zh，单条重译需要它） */
+  sourceLang?: string;
   /** 翻译失败标记：保留原文，可在翻译面板重试 */
   translationFailed?: boolean;
 }

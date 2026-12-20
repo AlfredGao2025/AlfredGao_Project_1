@@ -73,6 +73,8 @@ const api: QingJianApi = {
   getTranslationStatus: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.translateStatus, projectId),
   getTranslationResult: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.translateResult, projectId),
   clearTranslationCheckpoint: (projectId) => ipcRenderer.invoke(IPC_CHANNELS.translateClear, projectId),
+  retranslateSubtitle: (request) =>
+    ipcRenderer.invoke(IPC_CHANNELS.translateRetranslate, request),
   onTranslationEvent: (callback) => {
     const listener = (_event: IpcRendererEvent, payload: TranslationProgressEvent) => callback(payload);
     ipcRenderer.on(IPC_CHANNELS.translateEvent, listener);

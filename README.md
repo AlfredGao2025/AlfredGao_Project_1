@@ -2,9 +2,9 @@
 
 个人自用、本地优先的桌面视频剪辑工具。目标能力对齐剪映类工具的常用路径：导入素材 → 单轨时间线剪辑 → 预览 → 字幕 → 导出成片，智能字幕完全在本地完成（本地 ASR + 本地翻译，无云端 API / API Key / 上传）。
 
-**当前仓库状态：M3 本地智能字幕（ASR + 翻译流程）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出」主链路，并在 M3 接入本地 ASR（分块/5 秒重叠/检查点续跑/对齐入轨）与本地翻译（200 行/批/检查点续跑/部分失败重试）。真实 whisper.cpp / Opus-MT 运行时不随仓库提供，当前环境未下载模型，因此默认使用**明确标注的演示引擎**验证流程；模型可用性检测、下载/导入/删除与真实引擎适配层已就绪。
+**当前仓库状态：M4 本地翻译与校对**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出 → 本地 ASR → 本地翻译/校对」主链路。M4 在 M3 翻译批处理之上补齐了应用前逐条改译文、失败行三种回写方式、原文只读/译文可编辑、单条本地重译、合并/拆分保留原文，以及内存/耗时提示。真实 whisper.cpp / Opus-MT 运行时不随仓库提供，当前环境未下载模型，流程由**明确标注的演示引擎**验证；模型检测、下载/导入/删除与真实引擎适配层已就绪。
 
-> 说明：产品文档把翻译排在 M4，本次任务要求 M3 同时实现翻译流程，因此翻译引擎、批处理、检查点与回写已按 `ASR-04 / TR-01~05` 口径落地，真实 Opus-MT 推理仍待模型与运行时到位后实测。
+> 说明：产品文档把翻译排在 M4。M3 已提前落地翻译引擎骨架、批处理与检查点；M4 继续补齐 `TR-03/TR-04` 的回写策略、校对与单条重译，以及 `TR-05` 的进度/内存提示。真实 Opus-MT 推理质量与性能仍待模型和运行时到位后实测。
 
 ## 目录
 
@@ -51,7 +51,7 @@
 │   │   ├── export.ts         # 导出管线：预检、ASS、输入去重、滤镜脚本、.part 原子替换、取消/残留清理
 │   │   ├── models.ts         # 本地模型仓库：状态/体积/磁盘检查、下载续传、导入/删除、whisper/Opus 运行时检测
 │   │   ├── asr.ts            # 语音识别任务：V1 原声提取、10 分钟切块/5 秒重叠、asr-job.json 检查点续跑/取消
-│   │   ├── translate.ts      # 翻译任务：200 行/批、tr-job.json 检查点、失败项重试、译文回写结构
+│   │   ├── translate.ts      # 翻译任务：200 行/批、tr-job.json 检查点、失败项重试、单条重译、译文回写结构
 │   │   ├── task-gate.ts      # ASR / 翻译 / 模型下载长任务互斥
 │   │   ├── fonts.ts          # Noto Sans SC 可用性检测与跨平台中文回退
 │   │   ├── projects.ts       # .qjproj 保存（原子写）、1 个备份、列表与删除
@@ -70,7 +70,7 @@
 │   ├── export.ts             # 导出规格、空间预检、4K 耗时与放大提示
 │   ├── models.ts             # ASR 三档 + Opus-MT 模型目录、状态判定、体积/磁盘检查（纯函数）
 │   ├── asr.ts                # ASR 分块计划、重叠去重、30fps 对齐导入、耗时估算（纯函数）
-│   ├── translate.ts          # 翻译批次/检查点/续跑/部分失败/译文回写（纯函数 + 演示词典）
+│   ├── translate.ts          # 翻译批次/检查点/续跑/部分失败/回写模式/单条重译来源（纯函数 + 演示词典）
 │   ├── fs.ts                 # Linux/Windows/macOS 文件系统输出解析（FAT32/网络盘/同卷）
 │   ├── time.ts               # 毫秒 ↔ 帧对齐、时间码、时长格式
 │   └── ipc.ts                # IPC 通道、AppInfo、项目/素材/导出结果与全局导出状态类型
@@ -222,11 +222,18 @@ npm run test
   - 字幕翻译：仅翻译非中文原文（中→中跳过），固定目标中文；每 200 行/批写 `tr-job.json`，取消/失败从第一个未完成批继续，已完成批不重跑；单行失败保留原文并标记，支持“重试失败项”；应用译文后 `text` 为译文、`sourceText` 保留原文，可再次导出 SRT
   - 界面：左侧字幕面板新增“智能字幕”入口；弹窗分「语音识别 / 翻译字幕」，显示模型状态与体积口径、演示引擎开关、语言/导入方式、进度/取消/续跑、结果预览与应用/导入；设置页新增「本地模型」面板（下载/取消/导入/删除/刷新/磁盘与引擎检测）
   - 检测点与清理：`cache/asr/<projectId>/asr-job.json`、`cache/translate/<projectId>/tr-job.json`，清除检查点不影响项目与已有字幕；退出应用终止子进程，检查点保留供下次续跑
+- 翻译校对与单条重译（M4 / TR-03、TR-04、TR-05、ASR-07、UI-SUB-02）
+  - 应用前校对：翻译结果每行同时显示只读原文与可编辑译文，应用前可直接修改；清空编辑框回退到本次翻译结果
+  - 三种回写方式：保留原文并标记失败（默认，可重试）、仅导入成功行（失败行不动）、全部保留原文（放弃本次译文）；成功后 `sourceText`/`sourceLang` 保留原文与源语言
+  - 失败与重试：失败行保留原文并标记“译失败”，支持整批“重试失败项”或手动填写译文后按成功行导入；单条重译失败给出具体原因
+  - 单条重译：检查器显示“原文（只读）/译文（可编辑）”，可只重译当前条；重新取 `sourceText` 而不是旧译文，中文原文直接拒绝；真实引擎不可用时，若用户已在智能字幕勾选演示引擎（确认状态持久化）或该条已是演示结果，则继续用演示引擎，否则明确报错
+  - 结构编辑：合并/拆分保留两段 `sourceText` 与 `sourceLang`，时间微调沿用 SUB-02；编辑译文不清空原文；空译文失焦恢复上一个有效值；SRT 导出使用译文
+  - 进度与资源提示：翻译批次/行进度、速度（行/秒）、已用时、预计剩余、取消；显示“small≈0.5GB + Opus≈0.3GB 常驻串行”与内存不足提示，长项目提示 180 分钟约 2000–3000 行/20–30 分钟；V1 不提供 large-v3/Qwen
 
 未实现（按里程碑推进）：
 
 - M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理（当前为单条删除/设置页列表）
-- M4 真实模型与质量验收：真实 whisper.cpp 识别、Opus-MT 翻译的质量/耗时（10 分钟素材 ≤12 分钟、200 行 ≤2 分钟）尚未在模型到位后实测；逐条译文编辑/单条重译 UI 仅提供原文+译文展示与整批应用
+- M4 真实模型验收：真实 whisper.cpp 识别、Opus-MT 翻译的质量/耗时（10 分钟素材 ≤12 分钟、200 行 ≤2 分钟）尚未在模型与运行时到位后实测；当前演示引擎只验证流程与交互，不代表翻译质量
 - M5 打磨：统一的“任务中心”页面（当前导出、模型、ASR、翻译分别有进度入口）、模型下载/导入的自动化端到端用例（真实模型源未提供）
 - V1 明确不做：多轨/画中画、转场、变速、调色、关键帧、软字幕封装、撤销/重做、云同步/账号/API Key
 
@@ -236,6 +243,7 @@ npm run test
 - 时间单位：**整数毫秒**；片段边界按 **1/30s** 帧对齐（`shared/time.ts` 的 `snapMsToFrame`）。1/30s = 33.333…ms，无法用整数毫秒精确表示，因此对齐单次误差 ≤0.5ms，预览/字幕/导出统一走同一函数，不累积漂移。
 - 固定规格：画布与预览 1920×1080 / 30fps / 16:9；导出 1080p（默认）或 4K30（可选），4K 仅 H.264 8bit + AAC。
 - 上限：单项目 ≤180 分钟、单文件 ≤10GB；>30 分钟按长项目提示。
+- 翻译字幕字段：`text` 为当前显示文本（翻译后为译文），`sourceText` 保留原文，`sourceLang` 记录原文语言，`translated`/`translationFailed` 标记状态；`lang` 在翻译后为 `zh`，单条重译按 `sourceLang` 取原文。旧项目缺少 `sourceLang` 时按文本推断（假名→ja、拉丁字母→en）。
 - 存储位置（`app.getPath('userData')`，Linux 为 `~/.config/qingjian`）：
   - `projects/<id>.qjproj`：项目 JSON；`<id>.qjproj.bak`：上一版备份（只保留 1 个）
   - `cache/thumbs/<assetId>.jpg`、`cache/waveforms/<assetId>.png`：缩略图与波形，可清理，不影响原素材
@@ -257,8 +265,8 @@ npm run test
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（渲染进程 + 主进程两个 tsconfig，无报错） |
-| 单元测试 | `npm run test` | 通过：10 个测试文件 / 105 个用例（时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS、导出预检、跨平台文件系统解析、字体输出解析、M3 模型状态/磁盘、ASR 分块去重/对齐导入、翻译批次/检查点/回写） |
-| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 28.30kB + JS 382.25kB）、`dist-electron/`（含 `asr.js`、`translate.js`、`models.js`、`task-gate.js` 与打包后的 preload） |
+| 单元测试 | `npm run test` | 通过：10 个测试文件 / 109 个用例（时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS、导出预检、跨平台文件系统解析、字体输出解析、M3 模型状态/磁盘、ASR 分块去重/对齐导入、翻译批次/检查点/回写、M4 回写模式/单条重译来源/译文合并拆分） |
+| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 29.00kB + JS 387.32kB）、`dist-electron/`（含 `asr.js`、`translate.js`、`models.js`、`task-gate.js` 与打包后的 preload） |
 | ffprobe / 缩略图 / 波形 | Electron 主进程自测脚本 | 通过：12s H.264 视频探测为 1280×720/30fps/8bit/7.5Mbps；生成 10.5KB 缩略图与波形图；MP3 探测为 8.0s |
 | 项目保存 / 备份 / 列表 | Electron 主进程自测脚本 | 通过：首次保存无备份，第二次保存生成 `.bak`；列表可读；读取正常 |
 | 批量导入与拒绝分支 | Electron 主进程自测脚本 | 通过：合法视频/音频导入并生成缩略图/波形；损坏 MP4 提示“无法解析媒体信息”；11GB 稀疏文件提示“单个文件不能超过 10GB” |
@@ -284,9 +292,13 @@ npm run test
 | M3 翻译批次/续跑/部分失败 | Electron IPC 管线 | 通过：2600 行按 200 行/批切 13 批；完成首批后取消 → 检查点保留 1 批/200 行；再次开始 `resumed=true`、已完成批不重跑，最终 2600 行/13 批/0 失败且 id 无重复；含 `[[FAIL]]` 的 3 行项目 → 1 行失败、其余 2 行正常，失败行保留错误信息；`retryFailed` 复用检查点 |
 | M3 翻译应用（CDP 驱动） | Electron + 远程调试 | 通过：316 行英文演示字幕全部生成中文译文；应用后 316 条字幕 `translated=true`、`sourceText` 保留英文原文、字幕列表显示“译”标记；中文字幕跳过规则由单测覆盖 |
 | M3 演示引擎说明 | Electron 弹窗 | 演示识别/翻译结果均带“演示引擎 / [演示]”标注；真实 whisper.cpp / Opus-MT 未安装、模型未下载，**真实识别与翻译质量/性能未实测** |
+| M4 翻译结果校对与应用（CDP 驱动） | Electron + 远程调试 | 通过：4 条英文字幕（含 1 条 `[[FAIL]]`）演示翻译后，结果预览 4 行原文+可编辑译文；应用前修改第二行译文被保留；应用后 3 行 `translated=true`、`sourceText`/`sourceLang` 保留、失败行 `translationFailed=true` 且保留原文；三种回写方式选项齐全 |
+| M4 检查器校对/单条重译（CDP 驱动） | Electron + 远程调试 | 通过：检查器显示只读原文与可编辑译文；译文清空失焦恢复有效值；单条重译从 `sourceText` 重新生成、原文不变；失败行重译给出 `[[FAIL]]` 具体原因并保留原文 |
+| M4 合并/拆分/SRT（CDP 驱动） | Electron + 远程调试 | 通过：合并后 `sourceText` 同时包含两条原文且保留 `sourceLang=en`；拆分后两段均保留原文/源语言；SRT 预览使用译文 |
+| M4 常驻内存提示 | Electron 设置页 | 通过：显示“内存可用：small（约 0.5GB）与 Opus（约 0.3GB）常驻串行；V1 不支持 large-v3”，并展示空闲内存与磁盘检查；真实内存占用未实测 |
 | 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页（M1 验证，M2 未重新打包） |
 
-截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`；M3 截图 `m3-01-dialog.png`、`m3-02-model-missing.png`、`m3-03-asr-progress.png`、`m3-04-canceled.png`、`m3-05-asr-result.png`、`m3-06-imported.png`、`m3-07-translate-config.png`、`m3-08-translate-result.png`、`m3-09-editor-translated.png`、`m3-10-settings-models.png`。
+截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`；M3 截图 `m3-01-dialog.png`、`m3-02-model-missing.png`、`m3-03-asr-progress.png`、`m3-04-canceled.png`、`m3-05-asr-result.png`、`m3-06-imported.png`、`m3-07-translate-config.png`、`m3-08-translate-result.png`、`m3-09-editor-translated.png`、`m3-10-settings-models.png`；M4 截图 `m4-01-translate-result.png`、`m4-02-applied.png`、`m4-03-proofread.png`、`m4-04-retranslate-failed.png`、`m4-05-merged-split.png`、`m4-06-srt.png`、`m4-07-settings-memory.png`。
 
 > 环境说明：本机无桌面会话，使用 Xvfb 虚拟显示 + `--no-sandbox` 启动 Electron 进行验证；Electron 二进制通过 `ELECTRON_MIRROR` 镜像下载（默认源在本网络下超时）。
 
@@ -364,4 +376,7 @@ git push -u origin main
 - Opus-MT runner 的 CLI/JSON 契约是项目自定义适配层（`--model/--input/--output/--target`），未与真实运行时联调；翻译质量不做承诺，界面提示“本地翻译结果供参考”。
 - ASR 为单任务串行（与翻译/模型下载互斥）：CPU 识别期间只能等待或取消；当前没有独立“任务中心”，关闭智能字幕弹窗后进度仍在主进程运行，但需重新打开弹窗查看（导出除外，有侧栏入口）。
 - ASR 只识别 V1 原声，A1 音乐不参与；切块固定 10 分钟（文档允许 10–15 分钟），重叠固定 5 秒；块内无并行、无 GPU 加速分支的实机验证。
-- 翻译结果应用为整批回写，暂未提供逐条“单条重新翻译”按钮；可在字幕检查器手动改译文，原文保留在 `sourceText`。字幕文本变化会导致检查点签名失效并重新开始，避免译文错位。
+- 翻译应用前可逐条修改，但仍按批次整批回写；结果预览最多展示/编辑前 50 行，更多行需应用后在字幕面板校对。单条重译不写 `tr-job.json`、不支持中途取消（只调用一次 runner），批量翻译仍可取消并续跑。
+- 单条重译只更新 `text`，不修改其他字幕与检查点；若批量翻译检查点尚未应用，单条重译不会改变该检查点结果。
+- 内存提示仅做警告（空闲内存 <1GB 时变色），不做自动降级；V1 不包含 large-v3，因此没有 large→small/base 的运行时切换。演示引擎的用户确认保存在 `localStorage`，关闭应用后仍生效，可在智能字幕中取消勾选。
+- 字幕文本变化会导致批量翻译检查点签名失效并重新开始，避免译文错位；旧项目缺少 `sourceLang` 时按文本推断源语言，极端混合语言行可能推断错误。

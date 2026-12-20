@@ -23,6 +23,8 @@ import type {
   ProjectSummary,
   RejectedImport,
   RelocateResult,
+  RetranslateSubtitleRequest,
+  RetranslateSubtitleResult,
   SaveProjectResult,
   TranslationStartRequest,
   TranslationStartResult,
@@ -64,6 +66,7 @@ import {
   clearTranslationCheckpoint,
   getTranslationResult,
   getTranslationStatus,
+  retranslateSubtitle,
   startTranslation,
   subscribeTranslationEvents,
 } from './translate';
@@ -557,4 +560,10 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.translateClear, async (_event, projectId: string): Promise<void> => {
     await clearTranslationCheckpoint(projectId);
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.translateRetranslate,
+    async (_event, request: RetranslateSubtitleRequest): Promise<RetranslateSubtitleResult> =>
+      retranslateSubtitle(request),
+  );
 }

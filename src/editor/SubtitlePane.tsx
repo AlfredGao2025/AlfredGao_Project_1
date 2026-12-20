@@ -85,7 +85,14 @@ export default function SubtitlePane({
                     <span className="muted"> · {formatDuration(item.endMs - item.startMs)}</span>
                   </span>
                   <span className="subtitle-text">
-                    {item.translated && item.sourceText ? `${item.sourceText} → ${item.text}` : item.text.replace(/\n/g, ' ')}
+                    {item.translated && item.sourceText ? (
+                      <>
+                        <span className="subtitle-text-source">{item.sourceText.replace(/\n/g, ' ')}</span>
+                        <span className="subtitle-text-translation">{item.text.replace(/\n/g, ' ')}</span>
+                      </>
+                    ) : (
+                      item.text.replace(/\n/g, ' ')
+                    )}
                   </span>
                 </span>
                 {item.translated ? <span className="badge badge-ok">译</span> : null}

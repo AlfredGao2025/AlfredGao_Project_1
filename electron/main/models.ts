@@ -4,6 +4,7 @@ import { copyFile, mkdir, readFile, rename, rm, stat, statfs, writeFile } from '
 import { execFile } from 'node:child_process';
 import http from 'node:http';
 import https from 'node:https';
+import os from 'node:os';
 import { join } from 'node:path';
 import { BrowserWindow, app, dialog, type OpenDialogOptions } from 'electron';
 import {
@@ -221,6 +222,10 @@ export async function modelOverview(): Promise<ModelOverview> {
   );
   const [whisper, opus] = await Promise.all([isWhisperAvailable(), isOpusAvailable()]);
   const base = process.env.QINGJIAN_MODEL_BASE_URL;
+  const totalMem = os.totalmem();
+  const freeMem = os.freemem();
+  // V1 默认组合 small（约 0.5GB）+ Opus（约 0.3GB）常驻串行，预留约 1GB
+  const memoryAdequate = freeMem >= 1024 * 1024 * 1024;
 
   return {
     modelsPath: modelsRoot(),
@@ -234,6 +239,14 @@ export async function modelOverview(): Promise<ModelOverview> {
     demoEngineNote:
       '真实引擎不可用时可勾选“使用演示引擎”：内置演示识别/翻译只用于跑通分块、检查点、续跑与入轨流程，结果会明确标注“演示”，不代表真实识别或翻译质量。',
     disk,
+    memory: {
+      totalBytes: totalMem,
+      freeBytes: freeMem,
+      adequate: memoryAdequate,
+      message: memoryAdequate
+        ? `内存可用：small（约 0.5GB）与 Opus（约 0.3GB）常驻串行；V1 不支持 large-v3（V1.1 评估）。`
+        : `当前空闲内存偏低（${Math.round(freeMem / (1024 * 1024))}MB），small + Opus 约需 0.8GB；内存不足时请关闭其他应用，或改用 ASR base 档。`,
+    },
     downloadSourceConfigured: Boolean(base),
     downloadSourceNote: base
       ? `下载源：${base}`

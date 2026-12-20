@@ -9,6 +9,7 @@ import {
   estimateTranslationTimeMs,
   flattenCheckpointResults,
   pendingLineIndexes,
+  resolveTranslationSource,
   resumeTranslation,
   translationSignature,
   type TranslationBatchState,
@@ -16,6 +17,8 @@ import {
   type TranslationLine,
 } from '../../shared/translate';
 import type {
+  RetranslateSubtitleRequest,
+  RetranslateSubtitleResult,
   TranslationEngineId,
   TranslationProgressEvent,
   TranslationResult,
@@ -176,21 +179,27 @@ interface OpusOutput {
   translations?: unknown;
 }
 
-/** 真实 Opus-MT 运行时适配：外部 runner 读取 JSON 输入并写出等长 JSON 数组（需自行提供，未实测） */
-async function runOpusBatch(
-  job: ActiveTranslationJob,
-  batch: TranslationBatchState,
-): Promise<string[]> {
+interface OpusChildHolder {
+  child: ChildProcess | null;
+  canceled: boolean;
+}
+
+/** 调用外部 Opus-MT runner：输入一批文本，校验输出行数一致（逐行/小批推理） */
+async function runOpusTexts(input: {
+  texts: string[];
+  sourceLang: string;
+  dir: string;
+  prefix: string;
+  holder: OpusChildHolder;
+}): Promise<string[]> {
   const runner = opusRunnerBinary();
   const model = modelFilePath('opus-mt-int8');
   if (!runner) throw new Error('未配置 Opus-MT 运行时（QINGJIAN_OPUS_RUNNER）');
   if (!model) throw new Error('未找到 Opus-MT int8 模型文件');
 
-  const dir = jobDirOf(job.projectId);
-  const inPath = join(dir, `batch-${String(batch.index).padStart(4, '0')}-in.json`);
-  const outPath = join(dir, `batch-${String(batch.index).padStart(4, '0')}-out.json`);
-  const texts = job.lines.slice(batch.startLine, batch.endLine).map((line) => line.text);
-  const sourceLang = job.checkpoint.language === 'auto' ? 'auto' : job.checkpoint.language;
+  const { texts, sourceLang, dir, prefix, holder } = input;
+  const inPath = join(dir, `${prefix}-in.json`);
+  const outPath = join(dir, `${prefix}-out.json`);
 
   await mkdir(dir, { recursive: true });
   await writeFile(
@@ -205,19 +214,19 @@ async function runOpusBatch(
       const args = ['--model', model, '--input', inPath, '--output', outPath, '--target', 'zh'];
       if (sourceLang !== 'auto') args.push('--source', sourceLang);
       const child = spawn(runner, args, { windowsHide: true });
-      job.child = child;
+      holder.child = child;
       let stderr = '';
       child.stderr?.setEncoding('utf8');
       child.stderr?.on('data', (chunk: string) => {
         stderr = `${stderr}${chunk}`.slice(-600);
       });
       child.on('error', (error) => {
-        job.child = null;
+        holder.child = null;
         reject(new Error(`无法启动 Opus-MT 运行时：${String(error)}`));
       });
       child.on('close', (code) => {
-        job.child = null;
-        if (job.canceled) {
+        holder.child = null;
+        if (holder.canceled) {
           resolve();
           return;
         }
@@ -229,7 +238,7 @@ async function runOpusBatch(
       });
     });
 
-    if (job.canceled) return [];
+    if (holder.canceled) return [];
     const raw = await readFile(outPath, 'utf8');
     const parsed = JSON.parse(raw) as unknown;
     const candidate = Array.isArray(parsed)
@@ -245,6 +254,20 @@ async function runOpusBatch(
     await rm(inPath, { force: true });
     await rm(outPath, { force: true });
   }
+}
+
+/** 真实 Opus-MT 运行时适配：逐批翻译并保持行数对齐（需自行提供运行时，未实测） */
+async function runOpusBatch(
+  job: ActiveTranslationJob,
+  batch: TranslationBatchState,
+): Promise<string[]> {
+  return runOpusTexts({
+    texts: job.lines.slice(batch.startLine, batch.endLine).map((line) => line.text),
+    sourceLang: job.checkpoint.language,
+    dir: jobDirOf(job.projectId),
+    prefix: `batch-${String(batch.index).padStart(4, '0')}`,
+    holder: job,
+  });
 }
 
 // ---------- 任务主流程 ----------
@@ -264,6 +287,11 @@ function emitProgress(
   const resume = resumeTranslation(job.checkpoint);
   const elapsed = Date.now() - job.startedAt;
   const estimate = estimateTranslationTimeMs(job.checkpoint.totalLines);
+  const speed = elapsed > 0 ? resume.doneLines / (elapsed / 1000) : undefined;
+  const etaMs =
+    speed && speed > 0
+      ? Math.max(0, Math.round(((job.checkpoint.totalLines - resume.doneLines) / speed) * 1000))
+      : Math.max(0, estimate - elapsed);
   emit({
     jobId: job.id,
     stage,
@@ -273,7 +301,9 @@ function emitProgress(
     lineCount: job.checkpoint.totalLines,
     doneLines: resume.doneLines,
     failedLines: resume.failedLines,
-    etaMs: job.engine === 'demo' ? null : Math.max(0, estimate - elapsed),
+    etaMs: job.engine === 'demo' ? null : etaMs,
+    speed: job.engine === 'demo' ? undefined : speed,
+    elapsedMs: elapsed,
     engine: job.engine,
     message: extra.message,
     done: extra.done,
@@ -467,6 +497,65 @@ export async function startTranslation(request: TranslationStartRequest): Promis
     batchCount: checkpoint.batches.length,
     resumed,
   };
+}
+
+// ---------- 单条重译（TR-04 / ASR-07） ----------
+
+/**
+ * 重新翻译一条字幕：
+ * - 原文只读，取 sourceText（已翻译）或 text（未翻译）；
+ * - 中文原文直接拒绝（中→中不调用翻译）；
+ * - 与批量翻译互斥，复用 Opus-MT runner 或演示引擎，不写检查点、不改其他字幕。
+ */
+export async function retranslateSubtitle(
+  request: RetranslateSubtitleRequest,
+): Promise<RetranslateSubtitleResult> {
+  if (activeJob) throw new Error('字幕翻译任务正在运行，请等待完成或取消后再重译单条');
+  const subtitle = request.project.subtitles.find((item) => item.id === request.subtitleId);
+  if (!subtitle) throw new Error('未找到要重译的字幕');
+
+  const source = resolveTranslationSource(subtitle);
+  if (!source) throw new Error('该字幕没有可翻译的原文（中文字幕无需翻译，或内容为空）');
+
+  const opusReady = (await isOpusAvailable()) && (await isModelReady('opus-mt-int8'));
+  const engine: TranslationEngineId = opusReady ? 'opus' : 'demo';
+  if (engine === 'demo' && !request.allowDemo) {
+    const reason = (await isOpusAvailable())
+      ? 'Opus-MT int8 模型未就绪（请先下载或导入模型）'
+      : '未检测到 Opus-MT 运行时（可设置 QINGJIAN_OPUS_RUNNER）';
+    throw new Error(`${reason}，无法重译；可在智能字幕中勾选演示引擎验证流程`);
+  }
+
+  const taskId = createId('tr-line');
+  claimTask('translate', taskId);
+  try {
+    let text = '';
+    if (engine === 'opus') {
+      const outputs = await runOpusTexts({
+        texts: [source.text],
+        sourceLang: source.lang,
+        dir: jobDirOf(request.project.id),
+        prefix: `line-${safeSegment(subtitle.id)}-${Date.now()}`,
+        holder: { child: null, canceled: false },
+      });
+      text = (outputs[0] ?? '').trim();
+    } else {
+      if (/\[\[FAIL\]\]/i.test(source.text)) {
+        throw new Error('演示引擎：命中失败标记 [[FAIL]]');
+      }
+      text = demoTranslateText(source.text, source.lang).trim();
+    }
+    if (!text) throw new Error('翻译结果为空，已保留原译文');
+
+    return {
+      subtitleId: subtitle.id,
+      text,
+      sourceText: source.text,
+      engine,
+    };
+  } finally {
+    releaseTask('translate', taskId);
+  }
 }
 
 /** 取消翻译：终止子进程、保留检查点与已有结果（不修改项目字幕） */

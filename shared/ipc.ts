@@ -53,6 +53,7 @@ export const IPC_CHANNELS = {
   translateResult: 'translate:result',
   translateClear: 'translate:clear',
   translateEvent: 'translate:event',
+  translateRetranslate: 'translate:retranslate',
 } as const;
 
 /** 字幕字体检测结果（ASS 与预览共用字体名） */
@@ -301,6 +302,15 @@ export interface ModelDiskState {
   message: string;
 }
 
+/** 内存提示：small（约 0.5GB）+ Opus（约 0.3GB）常驻串行，V1 不做 large-v3 */
+export interface ModelMemoryState {
+  totalBytes: number;
+  freeBytes: number;
+  /** 空闲内存是否满足 V1 默认组合（约 1GB） */
+  adequate: boolean;
+  message: string;
+}
+
 /** 模型仓库总览：状态、体积口径、引擎检测与下载源检测 */
 export interface ModelOverview {
   modelsPath: string;
@@ -319,6 +329,8 @@ export interface ModelOverview {
   /** 真实引擎不可用时的内置演示引擎说明 */
   demoEngineNote: string;
   disk: ModelDiskState;
+  /** 内存/常驻串行提示（TR-05） */
+  memory: ModelMemoryState;
   /** 是否配置了模型下载源（QINGJIAN_MODEL_BASE_URL） */
   downloadSourceConfigured: boolean;
   downloadSourceNote: string;
@@ -435,6 +447,10 @@ export interface TranslationProgressEvent {
   doneLines: number;
   failedLines: number;
   etaMs?: number | null;
+  /** 翻译速度（行/秒，真实引擎或演示引擎按实际耗时统计） */
+  speed?: number;
+  /** 已用时（ms） */
+  elapsedMs?: number;
   engine: TranslationEngineId;
   message?: string;
   done?: boolean;
@@ -462,6 +478,23 @@ export interface TranslationRuntimeStatus {
   active: boolean;
   lastEvent: TranslationProgressEvent | null;
   checkpoint: TranslationResult | null;
+}
+
+/** 单条重译（TR-04 / ASR-07）：原文只读，仅重新生成该条译文 */
+export interface RetranslateSubtitleRequest {
+  project: ProjectFile;
+  subtitleId: string;
+  /** 真实引擎不可用时是否允许演示引擎（仅当该条已是演示译文时由界面自动允许） */
+  allowDemo: boolean;
+}
+
+export interface RetranslateSubtitleResult {
+  subtitleId: string;
+  /** 重新生成的译文 */
+  text: string;
+  /** 只读原文 */
+  sourceText: string;
+  engine: TranslationEngineId;
 }
 
 /** preload 暴露给渲染进程的 API */
@@ -536,6 +569,8 @@ export interface QingJianApi {
   getTranslationResult(projectId: string): Promise<TranslationResult | null>;
   clearTranslationCheckpoint(projectId: string): Promise<void>;
   onTranslationEvent(callback: (event: TranslationProgressEvent) => void): () => void;
+  /** 单条重新翻译（原文只读，仅更新该条译文） */
+  retranslateSubtitle(request: RetranslateSubtitleRequest): Promise<RetranslateSubtitleResult>;
 }
 
 /** app-media:// 自定义协议名 */

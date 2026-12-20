@@ -26,6 +26,7 @@ import {
   updateSubtitleText,
 } from '@shared/subtitles';
 import { toSrt } from '@shared/srt';
+import { ALLOW_DEMO_TRANSLATE_KEY, isDemoTranslationText } from '@shared/translate';
 import { formatDuration, msToTimecode } from '@shared/time';
 import type { MediaAsset, SubtitleStyle } from '@shared/types';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -44,6 +45,12 @@ import { usePreviewCopies } from '../editor/usePreviewCopies';
 import { saveStateText, useEditorProject } from '../editor/useEditorProject';
 
 type LeftTab = 'media' | 'subtitle';
+
+/** 去掉 Electron IPC 包装前缀，保留主进程的可读错误 */
+function ipcErrorMessage(error: unknown): string {
+  const raw = error instanceof Error ? error.message : String(error);
+  return raw.replace(/^Error invoking remote method '[^']+':\s*(Error:\s*)?/, '');
+}
 
 /** 编辑器（M2）：素材/字幕面板 + 固定 1080p 预览 + 检查器 + V1/S1/A1 时间线 */
 export default function EditorPage() {
@@ -206,6 +213,42 @@ export default function EditorPage() {
     if (selection?.kind !== 'subtitle') return;
     applyEdit((current) => mergeSubtitleWithNext(current, selection.id));
   }, [applyEdit, selection]);
+
+  /** 单条重译（M4/TR-04）：原文只读，只回写该条译文；演示译文继续走演示引擎 */
+  const handleRetranslateSubtitle = useCallback(async (): Promise<{ ok: boolean; message: string }> => {
+    if (!project || selection?.kind !== 'subtitle') {
+      return { ok: false, message: '请先选择一条字幕' };
+    }
+    const subtitle = project.subtitles.find((item) => item.id === selection.id);
+    if (!subtitle) return { ok: false, message: '字幕已不存在，请重新选择' };
+    const api = getQingJianApi();
+    if (!api) return { ok: false, message: '单条重译需要在桌面端运行' };
+
+    try {
+      let demoAllowed = isDemoTranslationText(subtitle.text) || subtitle.translationFailed === true;
+      try {
+        demoAllowed = demoAllowed || localStorage.getItem(ALLOW_DEMO_TRANSLATE_KEY) === '1';
+      } catch {
+        // 存储不可用时仅按字幕内容判断
+      }
+      const result = await api.retranslateSubtitle({
+        project,
+        subtitleId: subtitle.id,
+        allowDemo: demoAllowed,
+      });
+      const applied = applyEdit((current) => updateSubtitleText(current, subtitle.id, result.text));
+      if (!applied?.ok) return { ok: false, message: applied?.error ?? '重译结果写入失败' };
+      return {
+        ok: true,
+        message: `已重新翻译（${result.engine === 'demo' ? '演示引擎' : 'Opus-MT int8'}）`,
+      };
+    } catch (error: unknown) {
+      return {
+        ok: false,
+        message: `重译失败：${ipcErrorMessage(error)}`,
+      };
+    }
+  }, [applyEdit, project, selection]);
 
   const handleSaveStyle = useCallback(
     (style: SubtitleStyle) => {
@@ -423,6 +466,7 @@ export default function EditorPage() {
           onNudgeSubtitle={handleNudgeSubtitle}
           onMergeSubtitle={handleMergeSubtitle}
           onSplitSubtitle={handleSplit}
+          onRetranslateSubtitle={handleRetranslateSubtitle}
         />
       </div>
 

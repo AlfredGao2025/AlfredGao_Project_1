@@ -229,6 +229,9 @@ export default function SettingsPage() {
               {` · 默认 ASR 档位 ${models.defaultAsrTier}`}
             </p>
             <p className={models.disk.ok ? 'hint small' : 'hint small danger'}>{models.disk.message}</p>
+            <p className={models.memory.adequate ? 'hint small' : 'hint small danger'}>
+              {models.memory.message}
+            </p>
             <p className="hint small">
               引擎检测：whisper.cpp {models.asrEngineAvailable ? '可用' : '未检测到'} · Opus-MT{' '}
               {models.translateEngineAvailable ? '可用' : '未检测到'}。

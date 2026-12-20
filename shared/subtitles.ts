@@ -129,13 +129,25 @@ export function nudgeSubtitle(
   return setSubtitleTiming(project, id, { durationMs: durationMs + stepMs });
 }
 
-/** 文本编辑：空白内容拒绝（渲染层失焦时恢复上一个有效值） */
+/** 文本编辑：空白内容拒绝（渲染层失焦时恢复上一个有效值）；译文编辑保留原文与源语言 */
 export function updateSubtitleText(project: ProjectFile, id: string, text: string): EditResult {
   if (!project.subtitles.some((item) => item.id === id)) return fail('未找到要修改的字幕');
   if (text.trim().length === 0) return fail('字幕内容不能为空');
   return ok({
     ...project,
-    subtitles: project.subtitles.map((item) => (item.id === id ? { ...item, text } : item)),
+    subtitles: project.subtitles.map((item) => {
+      if (item.id !== id) return item;
+      if (!item.sourceText) return { ...item, text };
+      // 有原文时编辑的是译文：与原文相同视为未翻译，否则视为已人工校对
+      const translated = text.trim() !== item.sourceText.trim();
+      return {
+        ...item,
+        text,
+        translated,
+        translationFailed: false,
+        sourceLang: item.sourceLang ?? (item.lang === 'zh' ? undefined : item.lang),
+      };
+    }),
   });
 }
 
@@ -157,7 +169,7 @@ export function joinSubtitleText(left: string, right: string): string {
   return needsSpace ? `${a} ${b}` : `${a}${b}`;
 }
 
-/** 合并下一条：时间取并集，文本按中英文规则拼接 */
+/** 合并下一条：时间取并集，文本按中英文规则拼接；已翻译字幕同时拼接原文 */
 export function mergeSubtitleWithNext(project: ProjectFile, id: string): EditResult {
   const ordered = sortedSubtitles(project);
   const index = ordered.findIndex((item) => item.id === id);
@@ -166,12 +178,22 @@ export function mergeSubtitleWithNext(project: ProjectFile, id: string): EditRes
   const next = ordered[index + 1];
   if (!next) return fail('当前字幕已是最后一条，无法合并下一条');
 
+  const translated = Boolean(current.translated && next.translated);
+  const mixedTranslation = Boolean(current.translated) !== Boolean(next.translated);
   const merged: Subtitle = {
     ...current,
     endMs: Math.max(current.endMs, next.endMs),
     text: joinSubtitleText(current.text, next.text),
-    translated: current.translated || next.translated,
+    translated,
+    translationFailed: Boolean(current.translationFailed || next.translationFailed || mixedTranslation),
   };
+  if (current.sourceText || next.sourceText) {
+    merged.sourceText = joinSubtitleText(
+      current.sourceText ?? current.text,
+      next.sourceText ?? next.text,
+    );
+    merged.sourceLang = current.sourceLang ?? next.sourceLang;
+  }
 
   return ok(
     {
@@ -213,6 +235,8 @@ export function splitSubtitle(project: ProjectFile, id: string, playheadMs: numb
   const [leftText, rightText] = splitText(current.text);
   if (!leftText || !rightText) return fail('字幕文本太短，无法拆分');
 
+  // 已翻译字幕：译文与原文分别拆分，避免校对后丢失 sourceText
+  const sourceParts = current.sourceText ? splitText(current.sourceText) : null;
   const left: Subtitle = { ...current, endMs: cutMs, text: leftText };
   const right: Subtitle = {
     ...current,
@@ -220,6 +244,10 @@ export function splitSubtitle(project: ProjectFile, id: string, playheadMs: numb
     startMs: cutMs,
     text: rightText,
   };
+  if (sourceParts) {
+    left.sourceText = sourceParts[0] || current.sourceText;
+    right.sourceText = sourceParts[1] || current.sourceText;
+  }
 
   return ok(
     {
