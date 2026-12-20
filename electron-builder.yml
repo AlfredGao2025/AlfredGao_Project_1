@@ -1,0 +1,36 @@
+# electron-builder 打包配置（M0 只做本机可用，不做签名/公证/自动更新，见 02 §2）
+appId: com.qingjian.app
+productName: 轻剪
+copyright: QingJian（个人自用）
+directories:
+  output: release
+files:
+  - dist/**/*
+  - dist-electron/**/*
+  - package.json
+asar: true
+
+win:
+  target:
+    - target: nsis
+      arch:
+        - x64
+
+nsis:
+  oneClick: false
+  perMachine: false
+  allowToChangeInstallationDirectory: true
+
+mac:
+  target:
+    - target: dmg
+      arch:
+        - arm64
+        - x64
+  category: public.app-category.video
+  identity: null
+
+linux:
+  target:
+    - dir
+  category: AudioVideo
