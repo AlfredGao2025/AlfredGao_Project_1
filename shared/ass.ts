@@ -44,8 +44,14 @@ export function alignmentOf(position: SubtitleStyle['position']): number {
   return 2;
 }
 
-/** 生成 ASS 文件内容；width/height 决定 1× 或 2× 比例 */
-export function buildAss(subtitles: Subtitle[], style: SubtitleStyle, width: number, height: number): string {
+/** 生成 ASS 文件内容；width/height 决定 1× 或 2× 比例，fontName 由主进程字体检测决定 */
+export function buildAss(
+  subtitles: Subtitle[],
+  style: SubtitleStyle,
+  width: number,
+  height: number,
+  fontName = 'Noto Sans SC',
+): string {
   const scale = height / 1080;
   const fontSize = Math.round(style.fontSize * scale);
   const outline = Math.max(0, style.outlineWidth * scale);
@@ -53,6 +59,7 @@ export function buildAss(subtitles: Subtitle[], style: SubtitleStyle, width: num
   const marginV = Math.round(60 * scale);
   const marginH = Math.round(40 * scale);
   const alignment = alignmentOf(style.position);
+  const safeFont = fontName.replace(/[,\r\n]/g, ' ').trim() || 'Noto Sans SC';
   const borderStyle = style.backgroundBar ? 3 : 1;
   const backColour = style.backgroundBar ? '&H80000000' : '&H00000000';
 
@@ -67,7 +74,7 @@ export function buildAss(subtitles: Subtitle[], style: SubtitleStyle, width: num
     '',
     '[V4+ Styles]',
     'Format: Name, Fontname, Fontsize, PrimaryColour, SecondaryColour, OutlineColour, BackColour, Bold, Italic, Underline, StrikeOut, ScaleX, ScaleY, Spacing, Angle, BorderStyle, Outline, Shadow, Alignment, MarginL, MarginR, MarginV, Encoding',
-    `Style: Default,Noto Sans SC,${fontSize},${colorToAss(style.color)},${colorToAss(style.color)},${colorToAss(style.outlineColor)},${backColour},0,0,0,0,100,100,0,0,${borderStyle},${outlineText},0,${alignment},${marginH},${marginH},${marginV},1`,
+    `Style: Default,${safeFont},${fontSize},${colorToAss(style.color)},${colorToAss(style.color)},${colorToAss(style.outlineColor)},${backColour},0,0,0,0,100,100,0,0,${borderStyle},${outlineText},0,${alignment},${marginH},${marginH},${marginV},1`,
     '',
     '[Events]',
     'Format: Layer, Start, End, Style, Name, MarginL, MarginR, MarginV, Effect, Text',

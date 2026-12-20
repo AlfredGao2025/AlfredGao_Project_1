@@ -154,11 +154,18 @@ code {
   font-size: 11.5px;
 }
 
+.sidebar-bottom {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin-top: auto;
+  min-width: 0;
+}
+
 .sidebar-footer {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: auto;
   padding: 10px 6px 2px;
   border-top: 1px solid var(--border);
   font-size: 11.5px;
@@ -1982,4 +1989,82 @@ code {
 
 .export-result.is-failed {
   border-color: #6b2b33;
+}
+
+/* ---------- 全局导出入口（侧栏） ---------- */
+
+.export-dock {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+  padding: 9px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  font-size: 11.5px;
+}
+
+.export-dock.is-active {
+  border-color: rgba(91, 141, 255, 0.45);
+}
+
+.export-dock.is-done {
+  border-color: #2f6b52;
+}
+
+.export-dock.is-failed {
+  border-color: #6b2b33;
+}
+
+.export-dock-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.export-dock-head strong {
+  font-size: 12px;
+}
+
+.export-dock-close {
+  padding: 0 4px;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1;
+}
+
+.export-dock-bar {
+  height: 5px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: #1d2432;
+}
+
+.export-dock-bar span {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, #4b7bec, #8eb0ff);
+  transition: width 0.2s linear;
+}
+
+.export-dock-meta {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 1.45;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.export-dock-actions {
+  display: flex;
+  gap: 6px;
+}
+
+.export-dock-actions .button {
+  flex: 1;
 }

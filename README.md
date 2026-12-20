@@ -2,7 +2,7 @@
 
 个人自用、本地优先的桌面视频剪辑工具。目标能力对齐剪映类工具的常用路径：导入素材 → 单轨时间线剪辑 → 预览 → 字幕 → 导出成片，智能字幕完全在本地完成（本地 ASR + 本地翻译，无云端 API / API Key / 上传）。
 
-**当前仓库状态：M2 字幕与导出（含 M1 预览副本与长 GOP poster）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出」主链路；H.265 4K 源使用 1080p H.264 预览副本播放。本地 ASR/翻译在 M3–M4 接入。
+**当前仓库状态：M2 字幕与导出（含全局导出入口、字体回退与长项目优化）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出」主链路；导出任务离开导出页后仍可在侧栏查看/取消，H.265 4K 源使用 1080p H.264 预览副本播放。本地 ASR/翻译在 M3–M4 接入。
 
 ## 目录
 
@@ -45,7 +45,8 @@
 │   │   ├── ipc.ts            # typed IPC：项目读写、素材导入/定位、缺失检查、副本与 poster
 │   │   ├── media.ts          # ffprobe 探测、缩略图/波形图、长 GOP 首帧 poster
 │   │   ├── preview-copies.ts # H.265 4K → 1080p H.264 预览副本：生成/进度/取消/删除/重建/清理
-│   │   ├── export.ts         # 导出管线：预检、ASS、单次 filter_complex、.part 原子替换、取消/残留清理
+│   │   ├── export.ts         # 导出管线：预检、ASS、输入去重、滤镜脚本、.part 原子替换、取消/残留清理
+│   │   ├── fonts.ts          # Noto Sans SC 可用性检测与跨平台中文回退
 │   │   ├── projects.ts       # .qjproj 保存（原子写）、1 个备份、列表与删除
 │   │   └── app-media.ts      # app-media:// 协议（HTTP 206 Range，替代 file://）
 │   └── preload/
@@ -60,12 +61,13 @@
 │   ├── srt.ts                # SRT 生成（UTF-8、按开始时间、不写样式）
 │   ├── ass.ts                # ASS 生成（1080p 1× / 4K 2×、颜色/描边/位置/背景条）
 │   ├── export.ts             # 导出规格、空间预检、4K 耗时与放大提示
+│   ├── fs.ts                 # Linux/Windows/macOS 文件系统输出解析（FAT32/网络盘/同卷）
 │   ├── time.ts               # 毫秒 ↔ 帧对齐、时间码、时长格式
-│   └── ipc.ts                # IPC 通道、AppInfo、项目/素材/导出结果类型、app-media 地址
+│   └── ipc.ts                # IPC 通道、AppInfo、项目/素材/导出结果与全局导出状态类型
 ├── src/                      # 渲染进程（React）
 │   ├── main.tsx              # React 入口
 │   ├── App.tsx               # HashRouter + 四个页面
-│   ├── components/           # AppShell / ErrorBoundary / Toast / ConfirmDialog
+│   ├── components/           # AppShell / ExportDock（全局导出入口）/ ErrorBoundary / Toast / ConfirmDialog
 │   ├── editor/               # 编辑器：状态与自动保存、素材库、字幕面板/样式/SRT、预览、检查器、时间线
 │   ├── lib/api.ts            # 桌面桥接访问入口（浏览器预览时降级）
 │   ├── pages/                # 首页（项目列表）/ 编辑器 / 导出 / 设置
@@ -185,7 +187,12 @@ npm run test
   - 提示：4K 性能/内存/临时磁盘占用、预计耗时区间；时间线含 1080p 源导 4K 时提示放大画面
   - 单次 `filter_complex` 直写 `<目标>.part`，成功后原子重命名为成片；同名文件不覆盖；失败/取消清理 `.part` 与 ASS
   - 进度：阶段（准备/合成/封装）、`out_time` 百分比、`speed`、预计剩余、取消；完成显示大小与实际时长，可打开所在文件夹或再次导出
-  - 启动扫描 `cache/export-jobs.json` 残留并清理 `.part`/ASS，写 `cache/export-cleanup.log`，不误删项目/素材/模型
+  - 启动扫描 `cache/export-jobs.json` 残留并清理 `.part`/ASS/滤镜脚本，写 `cache/export-cleanup.log`，不误删项目/素材/模型
+- M2 遗留补齐
+  - 全局导出入口：侧栏常驻显示导出进度/速度/阶段，离开导出页可继续查看与取消；完成后显示大小/时长并可打开所在文件夹
+  - 字幕字体：优先 Noto Sans SC；Linux 用 fontconfig 检测并回退到支持中文的字体（本机回退 Noto Sans CJK SC），Windows/macOS 检查 Noto 字体文件并回退微软雅黑/苹方等；设置页与导出预检展示实际字体，缺少中文字体时阻止烧录并提示关闭烧录
+  - 长项目导出优化：同一素材路径只添加一次 `-i`（输入去重）；源分辨率等于目标时跳过 `scale/pad`；单片段不再走 `concat`；滤镜图写入 `.qj-filter-<jobId>.txt` 并用 `-filter_complex_script`，规避 Windows 命令行长度上限
+  - 跨平台空间预检：Linux `df -T`、Windows PowerShell CIM + `fsutil` 兜底、macOS `diskutil` + `mount` 兜底；ASS/.part/滤镜脚本均写目标目录，天然同卷；无法识别文件系统或网络盘时给出提示，不再静默
 
 未实现（按里程碑推进）：
 
@@ -205,7 +212,7 @@ npm run test
   - `cache/previews/<assetId>.mp4` + `index.json`：H.265 4K 预览副本与清单元数据（原片路径/时长），可删除/重建
   - `cache/posters/<assetId>_<秒>.jpg`：长 GOP seek 首帧 poster（按素材最多 60 张，自动清理最旧）
   - `cache/export-jobs.json`：导出任务 ledger（`.part`/ASS 路径），成功后删除、启动时用于清理残留；`cache/export-cleanup.log`：启动清理日志
-- 导出临时文件：ASS 写到目标目录的 `.qj-sub-<jobId>.ass`，成片先写 `<目标>.mp4.part`；成功原子重命名、失败/取消删除，避免跨卷复制与半成品。
+- 导出临时文件：ASS 写到目标目录的 `.qj-sub-<jobId>.ass`，滤镜图写 `.qj-filter-<jobId>.txt`，成片先写 `<目标>.mp4.part`；成功原子重命名、失败/取消删除，避免跨卷复制与半成品。
 - 编辑规则：V1 数组顺序即时间线顺序，时长变化自动带动后续片段（无空隙）；A1 按 `startMs` 绝对定位，不重叠、不循环；所有边界按 1/30s 帧对齐。
 
 > 说明：`05-开发任务拆解.md` 的 DATA-01 仍写「90kHz tick / 30fps 帧长 3000」，而技术评审报告 §3.1/§3.3 已明确 V1 放弃 90kHz tick、改用整数毫秒。骨架按**评审报告结论**实现，建议在 ARCH-01 收敛 ADR 时同步修订 05，避免数据层两套时间基准。
@@ -217,8 +224,8 @@ npm run test
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（渲染进程 + 主进程两个 tsconfig，无报错） |
-| 单元测试 | `npm run test` | 通过：5 个测试文件 / 70 个用例（时间对齐、项目时长/上限、入轨/裁剪/分割/波纹删除/重排、音量淡化夹紧、4K/10bit/HDR/60fps 兼容判定、10GB 上限与码率估算，M2 字幕 CRUD/微调/合并/拆分/样式、SRT、ASS 双套比例、导出估算与空间预检） |
-| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 24.89kB + JS 350.67kB）、`dist-electron/`（含 `export.js` 与打包后的 preload） |
+| 单元测试 | `npm run test` | 通过：7 个测试文件 / 80 个用例（时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS、导出预检、跨平台文件系统解析、字体输出解析） |
+| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 25.95kB + JS 354.91kB）、`dist-electron/`（含 `export.js`、`fonts.js` 与打包后的 preload） |
 | ffprobe / 缩略图 / 波形 | Electron 主进程自测脚本 | 通过：12s H.264 视频探测为 1280×720/30fps/8bit/7.5Mbps；生成 10.5KB 缩略图与波形图；MP3 探测为 8.0s |
 | 项目保存 / 备份 / 列表 | Electron 主进程自测脚本 | 通过：首次保存无备份，第二次保存生成 `.bak`；列表可读；读取正常 |
 | 批量导入与拒绝分支 | Electron 主进程自测脚本 | 通过：合法视频/音频导入并生成缩略图/波形；损坏 MP4 提示“无法解析媒体信息”；11GB 稀疏文件提示“单个文件不能超过 10GB” |
@@ -234,10 +241,14 @@ npm run test
 | M2 烧录一致性 | 抽帧 + SSIM | 通过：烧录帧在顶部按项目样式显示金色描边字幕，4K 帧同位置且字号 2×；同一时刻未烧录版本 SSIM All=0.991774（自比 1.000000），确认字幕已写入画面；关闭烧录后画面无字幕 |
 | M2 4K30 导出 | Electron IPC 管线 | 通过：3840×2160 H.264 + AAC，时长 8.000s，31.0MB；字幕按 2× 比例烧录 |
 | M2 取消与清理 | Electron IPC 管线 | 通过：4K 导出进行中取消 → 收到 `canceled:true`，无 `.part`、无 `.qj-sub-*.ass`、无半成品；同名成片再次导出被拒绝（“目标文件已存在”） |
-| M2 启动残留清理（JOB-03） | 重启 Electron | 通过：伪造成片 `.part` 与 ASS + ledger 后重启，启动即删除两个残留、ledger 清空，并写入 `cache/export-cleanup.log` |
+| M2 启动残留清理（JOB-03） | 重启 Electron | 通过：伪造成片 `.part`、ASS 与滤镜脚本 + ledger 后重启，启动即清理、ledger 清空，并写入 `cache/export-cleanup.log` |
+| M2 全局导出入口（CDP 驱动） | Electron + 远程调试 | 通过：60 片段导出开始后离开导出页，侧栏显示“导出中 7% · 合成中 · 4.07×”；点侧栏“取消导出”后显示“导出已取消/临时文件已清理”；8s 导出完成后侧栏显示“8.2MB · 00:00:08:00”，并存在“打开所在文件夹”按钮且点击成功 |
+| M2 字幕字体回退 | Electron + 抽帧 | 通过：本机无 Noto Sans SC，检测回退到 Noto Sans CJK SC；导出预检显示“Noto Sans CJK SC（回退字体）”并提示；运行中 ASS 的 `Style:` 使用 `Noto Sans CJK SC`，抽帧中文字幕正常、无方框；设置页同步显示回退状态 |
+| M2 跨平台文件系统预检 | 单元测试 + Electron | 通过：本机预检显示 `virtiofs · 临时文件与目标同卷`；Linux `df`、Windows CIM/`fsutil`、macOS `diskutil`/`mount` 的解析与网络盘识别由 7 个单测覆盖（Windows/macOS 未在对应系统实机运行） |
+| M2 长项目导出优化 | Electron IPC 管线 | 30 片段 × 1s（30s 成片）：优化前 30 个输入、**10.07s**；优化后 1 个去重输入，**5.91s / 6.17s / 6.07s**，约缩短 40%；滤镜图 6609 字符写入 `.qj-filter-*.txt`，导出结束后无残留 |
 | 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页（M1 验证，M2 未重新打包） |
 
-截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`。
+截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`。
 
 > 环境说明：本机无桌面会话，使用 Xvfb 虚拟显示 + `--no-sandbox` 启动 Electron 进行验证；Electron 二进制通过 `ELECTRON_MIRROR` 镜像下载（默认源在本网络下超时）。
 
@@ -297,10 +308,10 @@ git push -u origin main
 
 ## 已知限制
 
-- 导出同一时间只允许 1 个任务；离开导出页后任务仍会继续，但页面不再显示该任务进度，也无法从界面取消（需等待完成或退出应用）。
-- 导出为每个 V1/A1 片段单独添加 `-i` 输入；片段很多的长项目会增加 FFmpeg 启动参数长度与打开开销，尚未合并复用输入流。
-- ASS 字体固定 `Noto Sans SC`，未做字体导入/打包；系统缺少该字体时由 fontconfig 回退，个别平台字形可能不同。
-- 空间预检按文档使用固定 20GB（1080p）/40GB（4K）下限，小项目也会被要求较高可用空间；跨平台 FAT32 检测目前仅在 Linux 通过 `df -T` 实现，Windows/macOS 依赖同卷与写失败兜底。
+- 导出同一时间只允许 1 个任务；侧栏全局入口可在当前应用会话内查看/取消/打开成片，但应用重启后状态不保留（启动会清理未完成任务残留）。
+- 同一素材的 `-i` 已去重，但每个片段仍有独立 trim 滤镜链；片段极多时长滤镜图仍线性增长（已改用 `-filter_complex_script` 规避命令行长度上限，编码耗时仍随片段数增加）。
+- ASS 字体固定 Noto Sans SC，未随仓库打包；缺失时 Linux 通过 fontconfig 回退、Windows/macOS 按系统字体文件回退，字形可能与 Noto 不完全一致。Windows/macOS 的字体检测分支尚未在对应系统实机验证。
+- 空间预检按文档使用固定 20GB（1080p）/40GB（4K）下限，小项目也会被要求较高可用空间；Linux 用 `df -T`、Windows 用 PowerShell CIM/`fsutil`、macOS 用 `diskutil`/`mount`，均失败时提示“未能识别文件系统”并按可用空间判断。Windows/macOS 分支未实机验证。
 - 字幕为单轨 S1、项目级样式，不支持逐条样式、字体、动画、软字幕封装；V1 明确不做。
 - 预览副本生成速度依赖 CPU 与源时长（本机 8s 4K H.265 约 4.9s）；长素材首次导入需等待后台生成完成才能预览该素材。
 - 预览副本只生成视频轨（音频保留 AAC 128k）；极端多音轨/多视频轨素材不在 V1 范围。

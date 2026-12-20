@@ -30,8 +30,25 @@ export const IPC_CHANNELS = {
   exportCancel: 'export:cancel',
   exportReveal: 'export:reveal',
   exportEvent: 'export:event',
+  exportStatus: 'export:status',
   srtSave: 'srt:save',
 } as const;
+
+/** 字幕字体检测结果（ASS 与预览共用字体名） */
+export interface SubtitleFontStatus {
+  /** 期望字体 */
+  requested: string;
+  /** 实际写入 ASS 的字体族 */
+  resolved: string;
+  /** 期望字体是否精确可用 */
+  available: boolean;
+  /** 是否已回退到其他字体 */
+  fallback: boolean;
+  /** 回退字体是否声明支持中文（fontconfig lang 检测） */
+  cjkSupported: boolean;
+  /** 面向用户的说明 */
+  message: string;
+}
 
 /** 应用与运行环境信息（设置页展示，用于验证主进程/preload 链路） */
 export interface AppInfo {
@@ -50,6 +67,8 @@ export interface AppInfo {
   cachePath: string;
   /** ffprobe 是否可用（M1 导入/探测依赖） */
   ffprobeAvailable: boolean;
+  /** 字幕字体可用性（ASS 烧录依赖） */
+  subtitleFont: SubtitleFontStatus;
 }
 
 /** 首页项目卡片摘要 */
@@ -208,6 +227,16 @@ export interface ExportPrecheckResult extends SpaceAssessment {
   sameVolume: boolean;
   estimatedTimeMs: { minMs: number; maxMs: number } | null;
   upscaleWarning: boolean;
+  /** 字幕字体检测结果（缺失时提示回退） */
+  subtitleFont: SubtitleFontStatus;
+}
+
+/** 导出任务全局状态（供离开导出页后的侧栏入口恢复） */
+export interface ExportRuntimeStatus {
+  /** 是否有导出任务正在运行 */
+  active: boolean;
+  /** 最近一次导出事件（含进度/完成/失败/取消） */
+  lastEvent: ExportProgressEvent | null;
 }
 
 export interface ExportStartRequest {
@@ -262,6 +291,8 @@ export interface QingJianApi {
   revealExport(path: string): Promise<void>;
   /** 订阅导出进度事件，返回取消订阅函数 */
   onExportEvent(callback: (event: ExportProgressEvent) => void): () => void;
+  /** 查询当前/最近一次导出状态（离开导出页后仍可恢复进度） */
+  getExportStatus(): Promise<ExportRuntimeStatus>;
   /** SRT 保存对话框（UTF-8） */
   saveSrt(content: string, defaultName: string): Promise<{ saved: boolean; path?: string }>;
 }

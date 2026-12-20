@@ -118,6 +118,17 @@ export default function SettingsPage() {
               <dd>{info.ffprobeAvailable ? '可用（导入/探测就绪）' : '未检测到，请安装 FFmpeg 或设置 QINGJIAN_FFPROBE'}</dd>
             </div>
             <div>
+              <dt>字幕字体</dt>
+              <dd className={info.subtitleFont.available ? undefined : 'danger'}>
+                {info.subtitleFont.resolved}
+                {info.subtitleFont.available
+                  ? '（Noto Sans SC 可用）'
+                  : info.subtitleFont.fallback
+                    ? '（Noto Sans SC 缺失，已回退）'
+                    : '（缺失，烧录中文字幕可能缺字）'}
+              </dd>
+            </div>
+            <div>
               <dt>用户数据目录</dt>
               <dd className="path">{info.userDataPath}</dd>
             </div>

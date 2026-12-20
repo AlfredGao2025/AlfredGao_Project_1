@@ -39,10 +39,12 @@ import { deleteProject, listProjects, loadProject, saveProject } from './project
 import {
   cancelExport,
   cleanupExportResidue,
+  getExportStatus,
   precheckExport,
   startExport as startExportJob,
   subscribeExportEvents,
 } from './export';
+import { detectSubtitleFont } from './fonts';
 import {
   cancelPreview,
   cleanupPreviewCache,
@@ -308,6 +310,7 @@ export function registerIpcHandlers(): void {
       modelsPath: modelsPath(),
       cachePath: cachePath(),
       ffprobeAvailable: await ffprobeAvailable(),
+      subtitleFont: await detectSubtitleFont(),
     };
   });
 
@@ -408,6 +411,8 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.exportReveal, async (_event, path: string): Promise<void> => {
     shell.showItemInFolder(path);
   });
+
+  ipcMain.handle(IPC_CHANNELS.exportStatus, async () => getExportStatus());
 
   ipcMain.handle(
     IPC_CHANNELS.srtSave,

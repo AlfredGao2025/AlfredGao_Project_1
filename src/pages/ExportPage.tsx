@@ -352,6 +352,23 @@ export default function ExportPage() {
               {precheck?.targetDir ?? '—'}
             </dd>
           </div>
+          <div>
+            <dt>文件系统</dt>
+            <dd>{precheck?.fsType ?? '未识别'} · 临时文件与目标同卷</dd>
+          </div>
+          <div>
+            <dt>字幕字体</dt>
+            <dd className={precheck && !precheck.subtitleFont.available ? 'danger' : undefined}>
+              {precheck ? precheck.subtitleFont.resolved : '—'}
+              {precheck
+                ? precheck.subtitleFont.available
+                  ? '（Noto Sans SC 可用）'
+                  : precheck.subtitleFont.fallback
+                    ? '（回退字体）'
+                    : '（缺失）'
+                : ''}
+            </dd>
+          </div>
           {is4K && precheck?.estimatedTimeMs ? (
             <div>
               <dt>预计耗时</dt>
@@ -373,6 +390,11 @@ export default function ExportPage() {
             {warning}
           </p>
         ))}
+        {precheck && !precheck.subtitleFont.cjkSupported && burnIn && project.subtitles.length > 0 ? (
+          <p className="inline-error">
+            系统缺少中文字幕字体，烧录会被阻止；请安装 Noto Sans SC，或关闭“烧录字幕”后导出。
+          </p>
+        ) : null}
         {precheck && !precheck.allowed && precheck.canUse1080p ? (
           <button type="button" className="button button-small" onClick={() => setPresetId('1080p')}>
             改用 1080p 导出

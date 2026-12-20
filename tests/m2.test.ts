@@ -210,6 +210,13 @@ describe('ASS 生成与双套比例（SUB-05 / SUB-06）', () => {
     expect(center).toContain(',3,3,0,5,');
   });
 
+  it('缺字体时可传入回退字体族，并清理非法字符', () => {
+    const ass = buildAss([], DEFAULT_SUBTITLE_STYLE, 1920, 1080, 'PingFang SC');
+    expect(ass).toContain('Style: Default,PingFang SC,48,');
+    const sanitized = buildAss([], DEFAULT_SUBTITLE_STYLE, 1920, 1080, 'Bad,Font\nName');
+    expect(sanitized).toContain('Style: Default,Bad Font Name,48,');
+  });
+
   it('颜色转换、时间与转义', () => {
     expect(colorToAss('#FF8000')).toBe('&H000080FF');
     expect(assTime(3_723_456)).toBe('1:02:03.46');

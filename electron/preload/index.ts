@@ -38,6 +38,7 @@ const api: QingJianApi = {
     ipcRenderer.on(IPC_CHANNELS.exportEvent, listener);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.exportEvent, listener);
   },
+  getExportStatus: () => ipcRenderer.invoke(IPC_CHANNELS.exportStatus),
   saveSrt: (content, defaultName) => ipcRenderer.invoke(IPC_CHANNELS.srtSave, content, defaultName),
 };
 

@@ -4,16 +4,27 @@ import { dirname, join } from 'node:path';
 import { app } from 'electron';
 import { buildAss } from '../../shared/ass';
 import { EXPORT_SPECS, assessExportSpace, estimateExportTimeMs, requiredSpaceBytes } from '../../shared/export';
+import {
+  isNetworkFs,
+  parseDfFilesystemType,
+  parseFsutilFileSystem,
+  parseMacDiskutil,
+  parseMountFsType,
+  parseWindowsLogicalDisk,
+  windowsDriveRoot,
+} from '../../shared/fs';
 import { projectDurationMs, createId } from '../../shared/project';
 import type {
   ExportPrecheckInput,
   ExportPrecheckResult,
   ExportProgressEvent,
+  ExportRuntimeStatus,
   ExportStage,
   ExportStartRequest,
   ExportStartResult,
 } from '../../shared/ipc';
 import type { ProjectFile } from '../../shared/types';
+import { detectSubtitleFont, hasCjkText } from './fonts';
 import { ffmpegPath, probeMedia } from './media';
 
 /**
@@ -34,6 +45,7 @@ interface ExportJob {
   outputPath: string;
   partPath: string;
   assPath?: string;
+  filterPath?: string;
   stage: ExportStage;
   progress: number;
   stderr: string;
@@ -45,19 +57,28 @@ interface LedgerEntry {
   jobId: string;
   partPath: string;
   assPath?: string;
+  filterPath?: string;
   outputPath: string;
   startedAt: string;
 }
 
 const listeners = new Set<(event: ExportProgressEvent) => void>();
 let activeJob: ExportJob | null = null;
+/** 最近一次事件：供渲染进程离开导出页后恢复进度/完成状态 */
+let lastEvent: ExportProgressEvent | null = null;
 
 export function subscribeExportEvents(callback: (event: ExportProgressEvent) => void): () => void {
   listeners.add(callback);
   return () => listeners.delete(callback);
 }
 
+/** 当前导出状态快照（全局入口恢复用） */
+export function getExportStatus(): ExportRuntimeStatus {
+  return { active: activeJob !== null, lastEvent };
+}
+
 function emit(event: ExportProgressEvent): void {
+  lastEvent = event;
   for (const listener of listeners) listener(event);
 }
 
@@ -98,23 +119,47 @@ async function freeBytesOf(dir: string): Promise<number> {
   return Number.isFinite(bsize) && Number.isFinite(bavail) ? bsize * bavail : 0;
 }
 
-/** 文件系统类型（Linux 用 df -T；其他平台返回 undefined） */
-function fsTypeOf(dir: string): Promise<string | undefined> {
-  if (process.platform !== 'linux') return Promise.resolve(undefined);
+/** 执行系统命令（失败返回 undefined，由解析层兜底） */
+function runCommand(command: string, args: string[]): Promise<string | undefined> {
   return new Promise((resolve) => {
-    execFile('df', ['-T', '-P', dir], { timeout: 5000 }, (error, stdout) => {
-      if (error) {
-        resolve(undefined);
-        return;
-      }
-      const lines = String(stdout).trim().split('\n');
-      const fields = (lines[lines.length - 1] ?? '').trim().split(/\s+/);
-      resolve(fields.length >= 2 ? fields[1] : undefined);
+    execFile(command, args, { timeout: 6000 }, (error, stdout) => {
+      resolve(error ? undefined : String(stdout));
     });
   });
 }
 
-/** 导出前预检：成片/所需/可用、FAT32、同卷、耗时与放大提示 */
+/** 文件系统类型：Linux df / Windows PowerShell+CIM / macOS diskutil，均带兜底 */
+async function fsTypeOf(dir: string): Promise<string | undefined> {
+  if (process.platform === 'linux') {
+    return parseDfFilesystemType((await runCommand('df', ['-T', '-P', dir])) ?? '');
+  }
+
+  if (process.platform === 'win32') {
+    if (/^\\\\/.test(dir)) return 'UNC';
+    const root = windowsDriveRoot(dir);
+    if (!root) return undefined;
+    const deviceId = root.slice(0, 2);
+    const json = await runCommand('powershell', [
+      '-NoProfile',
+      '-NonInteractive',
+      '-Command',
+      `(Get-CimInstance Win32_LogicalDisk -Filter "DeviceID='${deviceId}'") | Select-Object FileSystem,DriveType | ConvertTo-Json -Compress`,
+    ]);
+    const parsed = parseWindowsLogicalDisk(json ?? '');
+    if (parsed?.fileSystem) return parsed.fileSystem;
+    return parseFsutilFileSystem((await runCommand('fsutil', ['fsinfo', 'volumeinfo', root])) ?? '');
+  }
+
+  if (process.platform === 'darwin') {
+    const diskutil = parseMacDiskutil((await runCommand('diskutil', ['info', dir])) ?? '');
+    if (diskutil) return diskutil;
+    return parseMountFsType((await runCommand('mount', [])) ?? '', dir);
+  }
+
+  return undefined;
+}
+
+/** 导出前预检：成片/所需/可用、FAT32、跨平台文件系统、同卷、字体、耗时与放大提示 */
 export async function precheckExport(input: ExportPrecheckInput): Promise<ExportPrecheckResult> {
   const targetDir = input.targetDir ?? app.getPath('downloads');
   let freeBytes = 0;
@@ -131,17 +176,30 @@ export async function precheckExport(input: ExportPrecheckInput): Promise<Export
     presetId: input.presetId,
     freeBytes,
     fsType,
-    // ASS 与 .part 都写在目标目录，天然同卷
+    // ASS、滤镜脚本与 .part 都写在目标目录，天然同卷
     sameVolume: true,
   });
+  const warnings = [...assessment.warnings];
+  if (!fsType) {
+    warnings.push('未能识别目标文件系统（可能为网络盘/可移动盘），已按可用空间判断；如为 FAT32 请先在系统内确认');
+  } else if (isNetworkFs(fsType)) {
+    warnings.push(`目标文件系统为 ${fsType}（网络/远程盘），导出速度与稳定性取决于网络，建议使用本地磁盘`);
+  }
+
+  const subtitleFont = await detectSubtitleFont();
+  if (!subtitleFont.available && subtitleFont.fallback) {
+    warnings.push(subtitleFont.message);
+  }
 
   return {
     ...assessment,
+    warnings,
     targetDir,
     fsType,
     sameVolume: true,
     estimatedTimeMs: estimateExportTimeMs(input.durationMs, input.presetId),
     upscaleWarning: input.presetId === '4k30' && input.hasUpscaleSource === true,
+    subtitleFont,
   };
 }
 
@@ -151,9 +209,11 @@ function escapeFilterPath(path: string): string {
 }
 
 interface FfmpegPlan {
+  /** 去重后的输入文件（同一素材只打开一次） */
   inputs: string[];
   filter: string;
-  args: string[];
+  /** 滤镜图之后的输出参数（-map / 编码 / 封装） */
+  outputArgs: string[];
   /** 音频来源数量（0 表示纯静音） */
   audioStreams: number;
 }
@@ -177,9 +237,15 @@ export function buildFfmpegPlan(
   const audioLabels: string[] = [];
 
   const assetOf = (assetId: string) => project.media.find((asset) => asset.id === assetId);
+  // 同一素材路径只添加一次 -i，多个片段复用输入流，降低长项目启动开销
+  const inputIndexByPath = new Map<string, number>();
   const addInput = (path: string) => {
+    const existing = inputIndexByPath.get(path);
+    if (existing !== undefined) return existing;
     inputs.push(path);
-    return inputs.length - 1;
+    const index = inputs.length - 1;
+    inputIndexByPath.set(path, index);
+    return index;
   };
 
   project.videoClips.forEach((clip, index) => {
@@ -190,11 +256,17 @@ export function buildFfmpegPlan(
     const outSec = (clip.sourceOutMs / 1000).toFixed(3);
     const clipDurationSec = (clip.sourceOutMs - clip.sourceInMs) / 1000;
 
-    filters.push(
-      `[${inputIndex}:v]trim=start=${inSec}:end=${outSec},setpts=PTS-STARTPTS,` +
-        `scale=${spec.width}:${spec.height}:force_original_aspect_ratio=decrease,` +
-        `pad=${spec.width}:${spec.height}:(ow-iw)/2:(oh-ih)/2,setsar=1,fps=${spec.fps}[v${index}]`,
-    );
+    // 已是目标分辨率的源跳过 scale/pad，减少滤镜运算；SAR/fps 仍统一
+    const needsScale = !(asset.width === spec.width && asset.height === spec.height);
+    const videoChain = [`trim=start=${inSec}:end=${outSec}`, 'setpts=PTS-STARTPTS'];
+    if (needsScale) {
+      videoChain.push(
+        `scale=${spec.width}:${spec.height}:force_original_aspect_ratio=decrease`,
+        `pad=${spec.width}:${spec.height}:(ow-iw)/2:(oh-ih)/2`,
+      );
+    }
+    videoChain.push('setsar=1', `fps=${spec.fps}`);
+    filters.push(`[${inputIndex}:v]${videoChain.join(',')}[v${index}]`);
     videoLabels.push(`[v${index}]`);
 
     if (asset.hasAudio) {
@@ -243,12 +315,14 @@ export function buildFfmpegPlan(
     audioLabels.push(`[aa${index}]`);
   });
 
-  filters.push(`${videoLabels.join('')}concat=n=${videoLabels.length}:v=1:a=0[vcat]`);
+  let videoOutLabel = videoLabels[0];
+  if (videoLabels.length > 1) {
+    filters.push(`${videoLabels.join('')}concat=n=${videoLabels.length}:v=1:a=0[vcat]`);
+    videoOutLabel = '[vcat]';
+  }
 
   if (audioLabels.length === 1) {
-    filters.push(
-      `${audioLabels[0]}apad,atrim=end=${durationSec},asetpts=PTS-STARTPTS[aout]`,
-    );
+    filters.push(`${audioLabels[0]}apad,atrim=end=${durationSec},asetpts=PTS-STARTPTS[aout]`);
   } else {
     filters.push(
       `${audioLabels.join('')}amix=inputs=${audioLabels.length}:duration=longest:dropout_transition=0:normalize=0,` +
@@ -257,17 +331,13 @@ export function buildFfmpegPlan(
   }
 
   if (burnSubtitles && assPath) {
-    filters.push(`[vcat]subtitles=filename='${escapeFilterPath(assPath)}'[vout]`);
-  } else {
-    filters.push('[vcat]null[vout]');
+    filters.push(`${videoOutLabel}subtitles=filename='${escapeFilterPath(assPath)}'[vout]`);
+    videoOutLabel = '[vout]';
   }
 
   const videoBitrateK = Math.round(spec.videoBitrateBps / 1000);
-  const args = ['-hide_banner', '-v', 'error', '-y'];
-  for (const input of inputs) args.push('-i', input);
-  args.push('-filter_complex', filters.join(';'));
-  args.push('-map', '[vout]', '-map', '[aout]');
-  args.push(
+  const outputArgs = ['-map', videoOutLabel, '-map', '[aout]'];
+  outputArgs.push(
     '-c:v',
     'libx264',
     '-preset',
@@ -283,11 +353,11 @@ export function buildFfmpegPlan(
     '-r',
     String(spec.fps),
   );
-  args.push('-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2');
-  args.push('-t', durationSec);
-  args.push('-progress', 'pipe:1', '-nostats', '-f', 'mp4', partPath);
+  outputArgs.push('-c:a', 'aac', '-b:a', '192k', '-ar', '48000', '-ac', '2');
+  outputArgs.push('-t', durationSec);
+  outputArgs.push('-progress', 'pipe:1', '-nostats', '-f', 'mp4', partPath);
 
-  return { inputs, filter: filters.join(';'), args, audioStreams: audioLabels.length };
+  return { inputs, filter: filters.join(';'), outputArgs, audioStreams: audioLabels.length };
 }
 
 /** 开始导出；同一时间只允许一个任务 */
@@ -319,57 +389,105 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
   const jobId = createId('export');
   const partPath = `${request.outputPath}.part`;
   const assPath = request.burnSubtitles ? join(dir, `.qj-sub-${jobId}.ass`) : undefined;
+  const filterPath = join(dir, `.qj-filter-${jobId}.txt`);
 
-  if (assPath) {
-    const spec = EXPORT_SPECS[request.presetId];
-    const content = buildAss(request.project.subtitles, request.project.subtitleStyle, spec.width, spec.height);
-    await writeFile(assPath, content, 'utf8');
+  // 中文字幕 + 系统无中文字体时阻止烧录，避免成片出现方框/缺字
+  if (
+    request.burnSubtitles &&
+    request.project.subtitles.length > 0 &&
+    hasCjkText(request.project.subtitles.map((item) => item.text)) &&
+    !precheck.subtitleFont.cjkSupported
+  ) {
+    throw new Error('未检测到支持中文的字幕字体，请安装 Noto Sans SC 或关闭“烧录字幕”后导出');
   }
 
-  const plan = buildFfmpegPlan(
-    request.project,
-    request.presetId,
-    request.burnSubtitles,
-    assPath,
-    partPath,
-  );
-
-  // 预估所需空间（与实际成片大小无关，仅预检口径）
   const spec = EXPORT_SPECS[request.presetId];
-  const required = requiredSpaceBytes(
-    Math.round(((durationMs / 1000) * (spec.videoBitrateBps + spec.audioBitrateBps)) / 8),
-    request.presetId,
-  );
-  if (precheck.freeBytes < required) {
+  try {
+    if (assPath) {
+      const content = buildAss(
+        request.project.subtitles,
+        request.project.subtitleStyle,
+        spec.width,
+        spec.height,
+        precheck.subtitleFont.resolved,
+      );
+      await writeFile(assPath, content, 'utf8');
+    }
+
+    const plan = buildFfmpegPlan(
+      request.project,
+      request.presetId,
+      request.burnSubtitles,
+      assPath,
+      partPath,
+    );
+    // 滤镜图写脚本文件，规避长项目在 Windows 命令行长度上限
+    await writeFile(filterPath, `${plan.filter}\n`, 'utf8');
+    console.info(
+      `[export] ${jobId} 去重输入 ${plan.inputs.length} 个 / 片段 ${request.project.videoClips.length + request.project.audioClips.length} 个，滤镜图 ${plan.filter.length} 字符`,
+    );
+
+    // 预估所需空间（与实际成片大小无关，仅预检口径）
+    const required = requiredSpaceBytes(
+      Math.round(((durationMs / 1000) * (spec.videoBitrateBps + spec.audioBitrateBps)) / 8),
+      request.presetId,
+    );
+    if (precheck.freeBytes < required) {
+      throw new Error(`可用空间不足（需要至少 ${Math.round(required / 1024 ** 3)}GB）`);
+    }
+
+    const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y'];
+    for (const input of plan.inputs) args.push('-i', input);
+    args.push('-filter_complex_script', filterPath);
+    args.push(...plan.outputArgs);
+
+    const child = spawn(ffmpegPath(), args, { windowsHide: true });
+    const job: ExportJob = {
+      id: jobId,
+      child,
+      canceled: false,
+      durationMs,
+      outputPath: request.outputPath,
+      partPath,
+      assPath,
+      filterPath,
+      stage: 'preparing',
+      progress: 0,
+      stderr: '',
+      settled: false,
+    };
+    activeJob = job;
+
+    await addLedger({
+      jobId,
+      partPath,
+      assPath,
+      filterPath,
+      outputPath: request.outputPath,
+      startedAt: new Date().toISOString(),
+    });
+
+    emit({ jobId, stage: 'preparing', progress: 0, outTimeMs: 0, outputPath: request.outputPath });
+    attachExportListeners(job);
+    return { jobId, outputPath: request.outputPath };
+  } catch (error) {
+    // 启动阶段失败：终止已 spawn 的子进程并清理临时文件，避免留下后台任务
+    if (activeJob?.id === jobId) {
+      activeJob.child.kill('SIGKILL');
+      activeJob = null;
+    }
+    await removeLedger(jobId).catch(() => undefined);
+    await rm(partPath, { force: true });
     if (assPath) await rm(assPath, { force: true });
-    throw new Error(`可用空间不足（需要至少 ${Math.round(required / 1024 ** 3)}GB）`);
+    await rm(filterPath, { force: true });
+    throw error;
   }
+}
 
-  const child = spawn(ffmpegPath(), plan.args, { windowsHide: true });
-  const job: ExportJob = {
-    id: jobId,
-    child,
-    canceled: false,
-    durationMs,
-    outputPath: request.outputPath,
-    partPath,
-    assPath,
-    stage: 'preparing',
-    progress: 0,
-    stderr: '',
-    settled: false,
-  };
-  activeJob = job;
-
-  await addLedger({
-    jobId,
-    partPath,
-    assPath,
-    outputPath: request.outputPath,
-    startedAt: new Date().toISOString(),
-  });
-
-  emit({ jobId, stage: 'preparing', progress: 0, outTimeMs: 0, outputPath: request.outputPath });
+/** 绑定 FFmpeg 事件与进度解析（拆出以让 startExport 保持线性） */
+function attachExportListeners(job: ExportJob): void {
+  const { child, filterPath, outputPath } = job;
+  const jobId = job.id;
 
   child.stdout?.setEncoding('utf8');
   let buffer = '';
@@ -395,7 +513,7 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
     }
 
     if (outTimeMs <= 0 && !ended) return;
-    const progress = ended ? 100 : Math.min(99, Math.round((outTimeMs / durationMs) * 100));
+    const progress = ended ? 100 : Math.min(99, Math.round((outTimeMs / job.durationMs) * 100));
     const stage: ExportStage = ended ? 'finalizing' : 'rendering';
     if (progress <= job.progress && stage === job.stage) return;
     job.progress = progress;
@@ -404,10 +522,10 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
       jobId,
       stage,
       progress,
-      outTimeMs: Math.min(outTimeMs, durationMs),
+      outTimeMs: Math.min(outTimeMs, job.durationMs),
       speed,
-      etaMs: speed && !ended ? Math.max(0, Math.round((durationMs - outTimeMs) / speed)) : null,
-      outputPath: request.outputPath,
+      etaMs: speed && !ended ? Math.max(0, Math.round((job.durationMs - outTimeMs) / speed)) : null,
+      outputPath,
     });
   });
 
@@ -467,6 +585,7 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
           outputDurationMs = undefined;
         }
         if (job.assPath) await rm(job.assPath, { force: true });
+        if (filterPath) await rm(filterPath, { force: true });
         emit({
           jobId: job.id,
           stage: 'finalizing',
@@ -491,13 +610,12 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
       }
     })();
   });
-
-  return { jobId, outputPath: request.outputPath };
 }
 
 async function cleanupJobFiles(job: ExportJob): Promise<void> {
   await rm(job.partPath, { force: true });
   if (job.assPath) await rm(job.assPath, { force: true });
+  if (job.filterPath) await rm(job.filterPath, { force: true });
 }
 
 async function finishWithFailure(job: ExportJob, message: string): Promise<void> {
@@ -536,6 +654,7 @@ export async function cleanupExportResidue(): Promise<void> {
   for (const entry of entries) {
     await rm(entry.partPath, { force: true });
     if (entry.assPath) await rm(entry.assPath, { force: true });
+    if (entry.filterPath) await rm(entry.filterPath, { force: true });
   }
   await writeLedger([]);
   // 清理日志（QA-06）
