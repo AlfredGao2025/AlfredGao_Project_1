@@ -37,6 +37,8 @@ interface ExportJob {
   stage: ExportStage;
   progress: number;
   stderr: string;
+  /** 是否已发出终态事件，避免 error 与 close 重复上报 */
+  settled: boolean;
 }
 
 interface LedgerEntry {
@@ -355,6 +357,7 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
     stage: 'preparing',
     progress: 0,
     stderr: '',
+    settled: false,
   };
   activeJob = job;
 
@@ -419,6 +422,8 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
 
   child.on('close', (code) => {
     void (async () => {
+      if (job.settled) return;
+      job.settled = true;
       if (activeJob?.id === job.id) activeJob = null;
       await removeLedger(job.id);
 
@@ -496,6 +501,8 @@ async function cleanupJobFiles(job: ExportJob): Promise<void> {
 }
 
 async function finishWithFailure(job: ExportJob, message: string): Promise<void> {
+  if (job.settled) return;
+  job.settled = true;
   if (activeJob?.id === job.id) activeJob = null;
   await removeLedger(job.id);
   await cleanupJobFiles(job);
