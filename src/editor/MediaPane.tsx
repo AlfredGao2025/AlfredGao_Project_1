@@ -3,16 +3,22 @@ import { LIMITS } from '@shared/constants';
 import { estimateMaxSecondsFor10GB, formatBytes } from '@shared/media';
 import { formatDuration } from '@shared/time';
 import type { MediaAsset } from '@shared/types';
+import type { PreviewCopyStatus } from '@shared/ipc';
+import PreviewCopyRow from './PreviewCopyRow';
 
 interface MediaPaneProps {
   assets: MediaAsset[];
   thumbnails: Record<string, string>;
   waveforms: Record<string, string>;
   missingAssetIds: string[];
+  previewStatuses: Record<string, PreviewCopyStatus>;
   onImport: () => void;
   onAdd: (asset: MediaAsset) => void;
   onRelocate: (assetId: string) => void;
   onRemove: (asset: MediaAsset) => void;
+  onGeneratePreview: (asset: MediaAsset) => void;
+  onCancelPreview: (assetId: string) => void;
+  onDeletePreview: (assetId: string) => void;
 }
 
 type MediaFilter = 'all' | 'video' | 'audio';
@@ -29,10 +35,14 @@ export default function MediaPane({
   thumbnails,
   waveforms,
   missingAssetIds,
+  previewStatuses,
   onImport,
   onAdd,
   onRelocate,
   onRemove,
+  onGeneratePreview,
+  onCancelPreview,
+  onDeletePreview,
 }: MediaPaneProps) {
   const [filter, setFilter] = useState<MediaFilter>('all');
   const [keyword, setKeyword] = useState('');
@@ -133,6 +143,14 @@ export default function MediaPane({
                   {asset.note ? <p className="media-note">{asset.note}</p> : null}
                   {isMissing ? (
                     <p className="media-note danger">找不到原文件，可重新定位或移除（不影响项目其他片段）。</p>
+                  ) : null}
+                  {asset.needsPreviewCopy ? (
+                    <PreviewCopyRow
+                      status={previewStatuses[asset.id]}
+                      onGenerate={() => onGeneratePreview(asset)}
+                      onCancel={() => onCancelPreview(asset.id)}
+                      onDelete={() => onDeletePreview(asset.id)}
+                    />
                   ) : null}
                 </div>
 

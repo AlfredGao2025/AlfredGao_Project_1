@@ -4,7 +4,7 @@ import { getQingJianApi } from '../lib/api';
 import { createEmptyProject } from '@shared/project';
 import { removeAsset } from '@shared/timeline';
 import type { EditResult } from '@shared/timeline';
-import type { ProjectFile } from '@shared/types';
+import type { MediaAsset, ProjectFile } from '@shared/types';
 
 /**
  * 编辑器项目状态（DATA-02 自动保存 + TL-02 编辑入口）
@@ -29,8 +29,8 @@ export interface EditorProject {
   restoredFromBackup: boolean;
   saveState: SaveState;
   lastSavedAt: string | null;
-  /** 导入素材（打开系统文件选择框） */
-  importMedia: () => Promise<void>;
+  /** 导入素材（打开系统文件选择框），返回本次新增的素材 */
+  importMedia: () => Promise<MediaAsset[]>;
   /** 重新定位缺失素材 */
   relocateAsset: (assetId: string) => Promise<void>;
   /** 移除素材及引用片段 */
@@ -164,11 +164,11 @@ export function useEditorProject(projectId: string | null): EditorProject {
     [commitProject, showToast],
   );
 
-  const importMedia = useCallback(async () => {
+  const importMedia = useCallback(async (): Promise<MediaAsset[]> => {
     const api = getQingJianApi();
     if (!api) {
       showToast('素材导入需要在桌面端运行（npm run dev 或打包后启动）');
-      return;
+      return [];
     }
 
     let result;
@@ -176,11 +176,11 @@ export function useEditorProject(projectId: string | null): EditorProject {
       result = await api.importMedia();
     } catch (error: unknown) {
       showToast(`导入失败：${String(error)}`);
-      return;
+      return [];
     }
 
     const current = projectRef.current;
-    if (!current) return;
+    if (!current) return [];
 
     const existingPaths = new Set(current.media.map((asset) => asset.path));
     const fresh = result.assets.filter((asset) => !existingPaths.has(asset.path));
@@ -196,6 +196,7 @@ export function useEditorProject(projectId: string | null): EditorProject {
     for (const rejected of result.rejected) {
       showToast(`${rejected.fileName}：${rejected.reason}`);
     }
+    return fresh;
   }, [commitProject, showToast]);
 
   const relocateAsset = useCallback(

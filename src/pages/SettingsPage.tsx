@@ -1,13 +1,40 @@
 import { useCallback, useEffect, useState } from 'react';
 import { useToast } from '../components/Toast';
-import type { AppInfo } from '@shared/ipc';
+import type { AppInfo, PreviewCopyEntry } from '@shared/ipc';
+import { formatBytes } from '@shared/media';
+import { formatDuration } from '@shared/time';
 
-/** 设置页骨架：展示运行环境与本地目录；模型管理、缓存清理在后续里程碑接入 */
+/** 设置页：运行环境、本地目录与预览副本缓存管理（MED-08） */
 export default function SettingsPage() {
   const [info, setInfo] = useState<AppInfo | null>(null);
   const [loading, setLoading] = useState(true);
+  const [copies, setCopies] = useState<PreviewCopyEntry[]>([]);
+  const [copiesLoading, setCopiesLoading] = useState(true);
   const { showToast } = useToast();
   const hasBridge = typeof window.qingjian !== 'undefined';
+
+  const loadCopies = useCallback(async () => {
+    if (!window.qingjian) {
+      setCopiesLoading(false);
+      return;
+    }
+    try {
+      setCopies(await window.qingjian.listPreviewCopies());
+    } catch (error: unknown) {
+      showToast(`读取预览副本失败：${String(error)}`);
+    } finally {
+      setCopiesLoading(false);
+    }
+  }, [showToast]);
+
+  useEffect(() => {
+    void loadCopies();
+    if (!window.qingjian) return;
+    // 生成/删除完成后刷新列表
+    return window.qingjian.onPreviewEvent((event) => {
+      if (event.state === 'ready' || event.state === 'failed' || event.state === 'missing') void loadCopies();
+    });
+  }, [loadCopies]);
 
   const loadInfo = useCallback(async () => {
     if (!window.qingjian) {
@@ -115,7 +142,92 @@ export default function SettingsPage() {
           <li>本地模型：首次使用下载，默认 ASR small + Opus-MT int8 约 350–500MB（以 POC-03 manifest 为准）。</li>
           <li>缓存：缩略图 / 波形 / H.265 4K 预览副本，可清理，不影响原始素材与项目。</li>
         </ul>
-        <p className="hint">模型下载、缓存清理与预览副本管理分别在 M3 与 M1 接入。</p>
+        <p className="hint">模型下载与模型缓存清理在 M3 接入。</p>
+      </section>
+
+      <section className="panel">
+        <div className="panel-head">
+          <h2 className="panel-title">H.265 4K 预览副本</h2>
+          <button type="button" className="button button-ghost button-small" onClick={() => void loadCopies()}>
+            刷新
+          </button>
+        </div>
+        <p className="hint">
+          仅 H.265 4K 8bit 源需要 1080p H.264 预览副本（V1 唯一代理例外）。副本只用于预览，导出始终读原片；
+          删除不影响原片与导出。H.264 4K 源直接降采样预览，不生成副本。
+        </p>
+
+        {copiesLoading ? (
+          <p className="muted">读取缓存…</p>
+        ) : copies.length === 0 ? (
+          <div className="empty-block">
+            <p>暂无预览副本</p>
+            <small>导入 H.265 4K 8bit 素材后会自动生成，也可在素材库/检查器中手动重建。</small>
+          </div>
+        ) : (
+          <div className="copy-list">
+            {copies.map((copy) => (
+              <div key={copy.assetId} className="copy-row">
+                <div className="copy-info">
+                  <p className="copy-name">{copy.fileName}</p>
+                  <p className="muted small">
+                    {copy.state === 'ready' ? formatBytes(copy.sizeBytes) : copy.state === 'generating' ? '生成中…' : '生成失败'}
+                    {' · '}
+                    {formatDuration(copy.durationMs)}
+                    {copy.sourcePath ? ` · ${copy.sourcePath}` : ''}
+                  </p>
+                </div>
+                <div className="copy-actions">
+                  {copy.state === 'generating' ? (
+                    <button
+                      type="button"
+                      className="button button-small button-ghost"
+                      onClick={async () => {
+                        await window.qingjian?.cancelPreview(copy.assetId);
+                        await loadCopies();
+                      }}
+                    >
+                      取消
+                    </button>
+                  ) : (
+                    <button
+                      type="button"
+                      className="button button-small"
+                      disabled={!copy.sourcePath}
+                      onClick={async () => {
+                        try {
+                          await window.qingjian?.generatePreview({
+                            assetId: copy.assetId,
+                            sourcePath: copy.sourcePath,
+                            fileName: copy.fileName,
+                            durationMs: copy.durationMs,
+                          });
+                          showToast('已开始重建预览副本');
+                          await loadCopies();
+                        } catch (error: unknown) {
+                          showToast(`重建失败：${String(error)}`);
+                        }
+                      }}
+                    >
+                      重建
+                    </button>
+                  )}
+                  <button
+                    type="button"
+                    className="button button-small button-ghost"
+                    onClick={async () => {
+                      await window.qingjian?.deletePreview(copy.assetId);
+                      showToast('预览副本已删除（原片与导出不受影响）', 'success');
+                      await loadCopies();
+                    }}
+                  >
+                    删除
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
       </section>
     </div>
   );

@@ -15,6 +15,13 @@ export const IPC_CHANNELS = {
   mediaImport: 'media:import',
   mediaRelocate: 'media:relocate',
   mediaCheckMissing: 'media:check-missing',
+  mediaPoster: 'media:poster',
+  previewStatuses: 'preview:statuses',
+  previewGenerate: 'preview:generate',
+  previewCancel: 'preview:cancel',
+  previewDelete: 'preview:delete',
+  previewList: 'preview:list',
+  previewEvent: 'preview:event',
 } as const;
 
 /** 应用与运行环境信息（设置页展示，用于验证主进程/preload 链路） */
@@ -92,6 +99,67 @@ export interface RelocateResult {
   waveform?: string;
 }
 
+/**
+ * H.265 4K 8bit 源的 1080p H.264 预览副本状态（MED-08 / PRV-02）。
+ * 预览副本是 V1 唯一代理例外：只服务预览，导出始终读原片。
+ */
+export type PreviewCopyState = 'missing' | 'generating' | 'ready' | 'failed';
+
+export interface PreviewCopyStatus {
+  assetId: string;
+  state: PreviewCopyState;
+  /** 生成进度 0–100 */
+  progress: number;
+  /** app-media:// 地址（仅 ready 时返回） */
+  url?: string;
+  sizeBytes?: number;
+  error?: string;
+}
+
+/** 设置页缓存管理条目（含重建所需信息） */
+export interface PreviewCopyEntry {
+  assetId: string;
+  fileName: string;
+  sourcePath: string;
+  durationMs: number;
+  sizeBytes: number;
+  updatedAt: string;
+  state: PreviewCopyState;
+  url?: string;
+}
+
+export interface GeneratePreviewInput {
+  assetId: string;
+  sourcePath: string;
+  fileName: string;
+  durationMs: number;
+}
+
+/** 主进程 → 渲染进程的进度事件 */
+export interface PreviewProgressEvent {
+  assetId: string;
+  state: PreviewCopyState;
+  progress: number;
+  sizeBytes?: number;
+  error?: string;
+  url?: string;
+}
+
+/** 首帧 poster 请求（长 GOP seek 占位，MED-06） */
+export interface PosterRequest {
+  assetId: string;
+  sourcePath: string;
+  /** 源时间（ms），按秒缓存 */
+  timeMs: number;
+}
+
+export interface PosterResult {
+  url: string;
+  cacheHit: boolean;
+  /** 生成耗时（ms），供性能日志使用 */
+  generatedMs: number;
+}
+
 /** preload 暴露给渲染进程的 API */
 export interface QingJianApi {
   getAppInfo(): Promise<AppInfo>;
@@ -107,6 +175,20 @@ export interface QingJianApi {
   relocateMedia(assetId: string): Promise<RelocateResult | null>;
   /** 返回仍然缺失的素材 id 列表 */
   checkMissingAssets(refs: AssetPathRef[]): Promise<string[]>;
+  /** 获取指定素材的预览副本状态 */
+  getPreviewStatuses(assetIds: string[]): Promise<PreviewCopyStatus[]>;
+  /** 开始生成（或重建）1080p H.264 预览副本 */
+  generatePreview(input: GeneratePreviewInput): Promise<PreviewCopyStatus>;
+  /** 取消正在进行的预览副本生成 */
+  cancelPreview(assetId: string): Promise<void>;
+  /** 删除预览副本（不影响原片与项目） */
+  deletePreview(assetId: string): Promise<void>;
+  /** 设置页：列出全部预览副本缓存 */
+  listPreviewCopies(): Promise<PreviewCopyEntry[]>;
+  /** 订阅预览副本进度事件，返回取消订阅函数 */
+  onPreviewEvent(callback: (event: PreviewProgressEvent) => void): () => void;
+  /** 取指定源时间的首帧 poster（长 GOP seek 占位） */
+  getPoster(request: PosterRequest): Promise<PosterResult>;
 }
 
 /** app-media:// 自定义协议名 */

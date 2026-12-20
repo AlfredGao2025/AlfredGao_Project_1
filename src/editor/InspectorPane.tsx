@@ -2,7 +2,9 @@ import { AUDIO, CANVAS, LIMITS } from '@shared/constants';
 import { projectDurationMs } from '@shared/project';
 import { audioClipSpans, videoClipSpans, MIN_CLIP_MS, type ClipSpan, type Selection } from '@shared/timeline';
 import { formatDuration, msToTimecode } from '@shared/time';
-import type { ProjectFile } from '@shared/types';
+import type { MediaAsset, ProjectFile } from '@shared/types';
+import type { PreviewCopyStatus } from '@shared/ipc';
+import PreviewCopyRow from './PreviewCopyRow';
 
 /** 片段在时间线上的起止展示 */
 function clipDurationLabel(span: ClipSpan<unknown>): string {
@@ -13,7 +15,11 @@ interface InspectorPaneProps {
   project: ProjectFile;
   selection: Selection | null;
   missingAssetIds: string[];
+  previewStatuses: Record<string, PreviewCopyStatus>;
   onUpdateAudio: (patch: { volume?: number; fadeInMs?: number; fadeOutMs?: number }) => void;
+  onGeneratePreview: (asset: MediaAsset) => void;
+  onCancelPreview: (assetId: string) => void;
+  onDeletePreview: (assetId: string) => void;
   onMoveVideo: (direction: -1 | 1) => void;
   onMoveAudio: (deltaMs: number) => void;
   onSplit: () => void;
@@ -26,7 +32,11 @@ export default function InspectorPane({
   project,
   selection,
   missingAssetIds,
+  previewStatuses,
   onUpdateAudio,
+  onGeneratePreview,
+  onCancelPreview,
+  onDeletePreview,
   onMoveVideo,
   onMoveAudio,
   onSplit,
@@ -103,6 +113,16 @@ export default function InspectorPane({
         {asset?.codec ? <span className="badge">{asset.codec.toUpperCase()}</span> : null}
         {isMissing ? <span className="badge badge-danger">素材缺失</span> : null}
       </div>
+
+      {asset?.needsPreviewCopy ? (
+        <PreviewCopyRow
+          compact
+          status={previewStatuses[asset.id]}
+          onGenerate={() => onGeneratePreview(asset)}
+          onCancel={() => onCancelPreview(asset.id)}
+          onDelete={() => onDeletePreview(asset.id)}
+        />
+      ) : null}
 
       {isMissing ? (
         <div className="inline-warning">

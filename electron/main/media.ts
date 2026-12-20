@@ -1,6 +1,6 @@
 import { execFile } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app } from 'electron';
 import type { ProbeInfo } from '../../shared/media';
@@ -29,6 +29,16 @@ function binaryPath(name: 'ffmpeg' | 'ffprobe'): string {
     if (existsSync(bundled)) return bundled;
   }
   return exeName;
+}
+
+/** ffmpeg 可执行文件路径（预览副本生成等模块复用） */
+export function ffmpegPath(): string {
+  return binaryPath('ffmpeg');
+}
+
+/** ffprobe 可执行文件路径 */
+export function ffprobePath(): string {
+  return binaryPath('ffprobe');
 }
 
 interface RunResult {
@@ -233,4 +243,78 @@ export async function generateWaveform(assetId: string, filePath: string): Promi
   } catch {
     return null;
   }
+}
+
+/** 首帧 poster 缓存目录（长 GOP seek 占位，MED-06） */
+export function posterDir(): string {
+  return join(app.getPath('userData'), 'cache', 'posters');
+}
+
+/** poster 路径：按素材 id + 秒级时间缓存，避免拖动时重复抽帧 */
+export function posterPathOf(assetId: string, timeMs: number): string {
+  const second = Math.max(0, Math.floor(timeMs / 1000));
+  return join(posterDir(), `${assetId}_${second}.jpg`);
+}
+
+/** 单个素材最多保留的 poster 数量（超出按 mtime 清理最旧） */
+const MAX_POSTERS_PER_ASSET = 60;
+
+async function prunePosters(assetId: string): Promise<void> {
+  try {
+    const files = (await readdir(posterDir())).filter((file) => file.startsWith(`${assetId}_`));
+    if (files.length <= MAX_POSTERS_PER_ASSET) return;
+    const items = await Promise.all(
+      files.map(async (file) => {
+        const path = join(posterDir(), file);
+        const info = await stat(path);
+        return { path, mtimeMs: info.mtimeMs };
+      }),
+    );
+    items.sort((a, b) => a.mtimeMs - b.mtimeMs);
+    for (const item of items.slice(0, items.length - MAX_POSTERS_PER_ASSET)) {
+      await rm(item.path, { force: true });
+    }
+  } catch {
+    // 清理失败不影响 poster 返回
+  }
+}
+
+/**
+ * 生成（或复用）指定源时间的首帧 poster。
+ * 长 GOP 文件 seek 期间先用 poster 占位，seek 完成后再覆盖为解码帧。
+ */
+export async function generatePoster(
+  assetId: string,
+  sourcePath: string,
+  timeMs: number,
+): Promise<{ path: string; cacheHit: boolean; generatedMs: number }> {
+  const out = posterPathOf(assetId, timeMs);
+  if (existsSync(out)) return { path: out, cacheHit: true, generatedMs: 0 };
+
+  const started = Date.now();
+  await mkdir(posterDir(), { recursive: true });
+  await run(
+    ffmpegPath(),
+    [
+      '-hide_banner',
+      '-v',
+      'error',
+      // 输入前 seek：直接定位到目标关键帧，长 GOP 也能数百毫秒内出图
+      '-ss',
+      String(Math.max(0, Math.floor(timeMs / 1000))),
+      '-i',
+      sourcePath,
+      '-frames:v',
+      '1',
+      '-vf',
+      'scale=480:-2',
+      '-q:v',
+      '4',
+      '-y',
+      out,
+    ],
+    FFMPEG_TIMEOUT_MS,
+  );
+  await prunePosters(assetId);
+  return { path: out, cacheHit: false, generatedMs: Date.now() - started };
 }

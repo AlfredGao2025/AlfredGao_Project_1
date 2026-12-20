@@ -2,7 +2,7 @@
 
 个人自用、本地优先的桌面视频剪辑工具。目标能力对齐剪映类工具的常用路径：导入素材 → 单轨时间线剪辑 → 预览 → 字幕 → 导出成片，智能字幕完全在本地完成（本地 ASR + 本地翻译，无云端 API / API Key / 上传）。
 
-**当前仓库状态：M1 基础剪辑（第一批）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 自动保存/备份」主链路；手动字幕、导出、本地 ASR/翻译分别在 M2–M4 接入。
+**当前仓库状态：M1 基础剪辑（含 MED-08 预览副本与长 GOP poster）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 自动保存/备份」主链路，H.265 4K 源使用 1080p H.264 预览副本播放；手动字幕、导出、本地 ASR/翻译分别在 M2–M4 接入。
 
 ## 目录
 
@@ -14,6 +14,7 @@
 - [当前已实现 / 未实现](#当前已实现--未实现)
 - [数据与时间模型](#数据与时间模型)
 - [验证记录](#验证记录)
+- [性能验收（MED-06 / POC-01）](#性能验收med-06--poc-01)
 - [推送到 GitHub](#推送到-github)
 - [个人使用与许可证边界](#个人使用与许可证边界)
 - [已知限制](#已知限制)
@@ -41,8 +42,9 @@
 ├── electron/                 # 主进程（Node 侧）
 │   ├── main/
 │   │   ├── index.ts          # 应用入口：单实例、单窗口、路由装载
-│   │   ├── ipc.ts            # typed IPC：项目读写、素材导入/定位、缺失检查
-│   │   ├── media.ts          # ffprobe 探测、缩略图（ffmpeg）与波形图生成
+│   │   ├── ipc.ts            # typed IPC：项目读写、素材导入/定位、缺失检查、副本与 poster
+│   │   ├── media.ts          # ffprobe 探测、缩略图/波形图、长 GOP 首帧 poster
+│   │   ├── preview-copies.ts # H.265 4K → 1080p H.264 预览副本：生成/进度/取消/删除/重建/清理
 │   │   ├── projects.ts       # .qjproj 保存（原子写）、1 个备份、列表与删除
 │   │   └── app-media.ts      # app-media:// 协议（HTTP 206 Range，替代 file://）
 │   └── preload/
@@ -155,6 +157,12 @@ npm run test
   - 固定 1080p / 16:9 画布，视频与 A1 均通过 `app-media://`（HTTP 206）读取
   - 播放/暂停、逐帧、拖动定位、时间码、回到开头；跨片段自动续播，到尾停止并回到开头
   - seek 去抖 140ms + “定位中”；4K 源与预览副本提示；按片段音量/淡入淡出实时应用（预览音量上限 100%）
+  - 长 GOP seek 期间用 ffmpeg 首帧 poster 占位，seek 完成后覆盖为解码帧；控制台输出 `[perf] seek …ms` 性能日志
+- 预览副本（MED-08，V1 唯一代理例外）
+  - 仅 **H.265 4K 8bit SDR** 源需要 1080p H.264 副本；10bit/HDR 继续拒绝；H.264 4K 直接降采样，不生成通用代理
+  - 导入后自动后台生成，素材库/检查器实时显示进度，可取消；删除/重建；设置页集中管理缓存
+  - 副本缺失或生成中时不回退原片，预览区提示重建；导出始终读原片，删除副本不影响项目与 4K 导出
+  - 生成写 `.part` 后原子重命名；启动清理残留 `.part`；清单 `previews/index.json` 支持重建
 - 时间线交互
   - V1/A1 片段点击选中、左右裁剪手柄、A1 拖动移动、V1 拖拽交换顺序、工具栏前移/后移/分割/删除，快捷键 `S` / `Delete`
   - 检查器展示起止/时长/源入出点/素材余量，调整音量与淡化，V1/A1 完全遵循无空隙与不重叠规则
@@ -162,7 +170,7 @@ npm run test
 
 未实现（按里程碑推进）：
 
-- M1 余项：H.265 4K 1080p H.264 预览副本生成/删除/重建（MED-08）、长 GOP 首帧 poster 与 P95 性能验收（MED-06 完整版）、波形 peaks 交互（当前为波形图）
+- M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理（当前为单条删除/设置页列表）
 - 手动字幕、字幕样式、SRT、ASS 烧录与 1080p/4K30 导出（M2）
 - 本地 ASR（M3）、本地翻译（M4）、打磨与验收（M5）
 - V1 明确不做：多轨/画中画、转场、变速、调色、关键帧、软字幕封装、撤销/重做、云同步/账号/API Key
@@ -176,6 +184,8 @@ npm run test
 - 存储位置（`app.getPath('userData')`，Linux 为 `~/.config/qingjian`）：
   - `projects/<id>.qjproj`：项目 JSON；`<id>.qjproj.bak`：上一版备份（只保留 1 个）
   - `cache/thumbs/<assetId>.jpg`、`cache/waveforms/<assetId>.png`：缩略图与波形，可清理，不影响原素材
+  - `cache/previews/<assetId>.mp4` + `index.json`：H.265 4K 预览副本与清单元数据（原片路径/时长），可删除/重建
+  - `cache/posters/<assetId>_<秒>.jpg`：长 GOP seek 首帧 poster（按素材最多 60 张，自动清理最旧）
 - 编辑规则：V1 数组顺序即时间线顺序，时长变化自动带动后续片段（无空隙）；A1 按 `startMs` 绝对定位，不重叠、不循环；所有边界按 1/30s 帧对齐。
 
 > 说明：`05-开发任务拆解.md` 的 DATA-01 仍写「90kHz tick / 30fps 帧长 3000」，而技术评审报告 §3.1/§3.3 已明确 V1 放弃 90kHz tick、改用整数毫秒。骨架按**评审报告结论**实现，建议在 ARCH-01 收敛 ADR 时同步修订 05，避免数据层两套时间基准。
@@ -188,17 +198,49 @@ npm run test
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（渲染进程 + 主进程两个 tsconfig，无报错） |
 | 单元测试 | `npm run test` | 通过：4 个测试文件 / 48 个用例（时间对齐、项目时长/上限、入轨/裁剪/分割/波纹删除/重排、音量淡化夹紧、4K/10bit/HDR/60fps 兼容判定、10GB 上限与码率估算） |
-| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 18.64kB + JS 317.57kB）、`dist-electron/` |
+| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 20.33kB + JS 325.47kB）、`dist-electron/`（含 `preview-copies.js`） |
 | ffprobe / 缩略图 / 波形 | Electron 主进程自测脚本 | 通过：12s H.264 视频探测为 1280×720/30fps/8bit/7.5Mbps；生成 10.5KB 缩略图与波形图；MP3 探测为 8.0s |
 | 项目保存 / 备份 / 列表 | Electron 主进程自测脚本 | 通过：首次保存无备份，第二次保存生成 `.bak`；列表可读；读取正常 |
 | 批量导入与拒绝分支 | Electron 主进程自测脚本 | 通过：合法视频/音频导入并生成缩略图/波形；损坏 MP4 提示“无法解析媒体信息”；11GB 稀疏文件提示“单个文件不能超过 10GB” |
 | 端到端界面（CDP 驱动） | Electron + 远程调试 | 通过：项目列表 1 项；打开项目后素材卡片 2、V1 片段 2、A1 片段 1、视频 `readyState=4`、`src` 为 `app-media://`；播放推进时间码；分割产生 3 段并提示；音量改 150% 后自动保存为“已保存”；删除弹窗确认后片段数回落；无 console 异常 |
+| 预览副本主流程（MED-08） | Electron 主进程自测脚本 | 通过：4K H.265 8bit（8s）生成 1080p H.264 副本 2.9MB；删除后状态 `missing` 且文件消失；重建成功；生成到 6% 时取消 → `missing`、无 `.part`；启动清理删除伪造 `.part` |
+| 预览副本界面（CDP 驱动） | Electron + 远程调试 | 通过：副本缺失时提示“预览副本已删除，请重建后预览”且不播放原片；点重建 4922ms 后就绪，`src` 指向 `cache/previews/media_h265.mp4`、`readyState=4`；设置页列出 1 条 2.9MB；删除后回到重建提示；H.264 4K 片段直接播放原片、不走副本；无 console 异常 |
+| 10bit 实文件拒绝 | Electron 主进程自测脚本 | 通过：4K H.265 10bit 文件被拒绝导入并提示转 SDR 8bit，未进入素材库 |
+| 4K H.265 原片可解码性 | Electron 帧率测试 | Chromium 报 `MEDIA_ERR_SRC_NOT_SUPPORTED`（code 4），证实必须使用预览副本 |
 | 桌面启动（构建产物） | `npx electron .` | 通过：Electron 38.8.6 / Chromium 140 启动，四个页面均可切换 |
 | 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页 |
 
-截图见 `screenshots/`（未纳入版本库）：`m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`（M0 的 `home.png` 等可删除）。
+截图见 `screenshots/`（未纳入版本库）：`m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`。
 
 > 环境说明：本机无桌面会话，使用 Xvfb 虚拟显示 + `--no-sandbox` 启动 Electron 进行验证；Electron 二进制通过 `ELECTRON_MIRROR` 镜像下载（默认源在本网络下超时）。
+
+## 性能验收（MED-06 / POC-01）
+
+**口径**：Linux / 5 核 / 软件解码（`--disable-gpu`）/ Xvfb；通过 `app-media://` 在 Electron 窗口内播放；每个文件先 warmup 1 次，再随机 seek 20 次（4K 文件 8–10 次），记录 `currentTime` 赋值到 `seeked` 事件的耗时。该数据**不含**应用层 140ms 去抖（去抖期间由 poster 覆盖），也不含 ffmpeg poster 生成时间。
+
+| 素材 | 规格 | 样本 | P50 | P95 | 最大 | 验收线 | 结论 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 普通 GOP | 1080p H.264 20s，GOP 1s（g=30） | 20 | 25ms | **33ms** | 36ms | ≤1500ms | 通过 |
+| 长 GOP | 1080p H.264 20s，GOP 20s（g=600） | 20 | 262ms | **476ms** | 485ms | ≤3000ms | 通过 |
+| 4K H.264 | 3840×2160 H.264 10s，GOP 1s | 10 | 76ms | **112ms** | 112ms | ≤1500ms | 通过（直接降采样，不生成代理） |
+| 4K H.265 预览副本 | 1080p H.264 副本（8s） | 8 | 140ms | **297ms** | 297ms | ≤3000ms | 通过 |
+
+**长 GOP 首帧 poster（ffmpeg 输入前 seek，480px JPEG）**：
+
+| 目标时间 | 首次生成 | 命中缓存 |
+| --- | --- | --- |
+| 5s | 444ms | 0ms |
+| 10s | 465ms | 0ms |
+| 15s | 618ms | 0ms |
+| 19s | 738ms | 0ms |
+
+应用层首次长 GOP 定位 ≈ 140ms 去抖 + max(poster 738ms, seek 476ms) ≈ **0.9s**，低于 3s 验收线。
+
+**播放帧率（3s 采样）**：4K H.264 原片 29.7fps；4K H.265 预览副本 29.9fps；4K H.265 原片在 Chromium 中 `MEDIA_ERR_SRC_NOT_SUPPORTED`（code 4），无法直接预览。
+
+**预览副本生成**：4K H.265 8bit 8s 源 → 1080p H.264 2.9MB，点击重建到可播放约 **4.9s**（本机软件编码）。
+
+> 限制：测试素材为 `testsrc2` 合成画面（低复杂度），真实手机 4K H.265 素材的生成耗时与 seek 延迟可能更高；上述数据用于验收口径验证，不做跨机器承诺。
 
 ## 推送到 GitHub
 
@@ -229,8 +271,10 @@ git push -u origin main
 ## 已知限制
 
 - 手动字幕、导出、本地 ASR/翻译尚未接入（M2–M4）。
-- H.265 4K 8bit 目前直接播放原片，**1080p H.264 预览副本（MED-08）尚未实现**；4K H.265 在低配机器上可能卡顿。
-- 长 GOP seek 只有去抖与“定位中”，尚无 FFmpeg 首帧 poster 与 P95 ≤1.5s/3s 的正式验收数据。
+- 预览副本生成速度依赖 CPU 与源时长（本机 8s 4K H.265 约 4.9s）；长素材首次导入需等待后台生成完成才能预览该素材。
+- 预览副本只生成视频轨（音频保留 AAC 128k）；极端多音轨/多视频轨素材不在 V1 范围。
+- 长 GOP seek 的 poster 是 480px 占位图，seek 完成前画面精度低于最终解码帧；超过 3s 的极端素材仍可能体感等待。
+- 设置页可逐条删除/重建副本，暂无按大小上限自动清理与容量统计。
 - 音频波形为 `showwavespic` 渲染的静态图（仅解码前 5 分钟），不是可交互 peaks。
 - 预览中片段音量 >100% 只能按 100% 播放（HTMLMediaElement 上限），导出会按实际增益映射（M2 实现）。
 - 项目重命名、字幕轨编辑、撤销/重做均未提供（撤销为 V1 明确不做）。

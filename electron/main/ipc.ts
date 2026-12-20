@@ -5,8 +5,13 @@ import { BrowserWindow, app, dialog, ipcMain } from 'electron';
 import { IPC_CHANNELS, toAppMediaUrl } from '../../shared/ipc';
 import type {
   AppInfo,
+  GeneratePreviewInput,
   ImportMediaResult,
   LoadProjectResult,
+  PosterRequest,
+  PosterResult,
+  PreviewCopyEntry,
+  PreviewCopyStatus,
   ProjectSummary,
   RejectedImport,
   RelocateResult,
@@ -17,8 +22,25 @@ import { createId } from '../../shared/project';
 import { evaluateCompatibility, exceedsFileLimit, formatBytes, type ProbeInfo } from '../../shared/media';
 import type { MediaAsset, ProjectFile } from '../../shared/types';
 import { allowMediaPaths } from './app-media';
-import { generateThumbnail, generateWaveform, isFfprobeAvailable, probeMedia, thumbnailPathOf, waveformPathOf } from './media';
+import {
+  generatePoster,
+  generateThumbnail,
+  generateWaveform,
+  isFfprobeAvailable,
+  probeMedia,
+  thumbnailPathOf,
+  waveformPathOf,
+} from './media';
 import { deleteProject, listProjects, loadProject, saveProject } from './projects';
+import {
+  cancelPreview,
+  cleanupPreviewCache,
+  deletePreview,
+  generatePreview,
+  getPreviewStatuses,
+  listPreviewCopies,
+  subscribePreviewEvents,
+} from './preview-copies';
 
 /** 本地模型目录（M3 首次使用下载到此目录，不放入项目目录） */
 export function modelsPath(): string {
@@ -246,6 +268,16 @@ function buildLoadResult(
 
 /** 注册主进程 IPC 处理器（M1：项目读写、素材导入/定位、缺失检查） */
 export function registerIpcHandlers(): void {
+  // 启动清理（JOB-03 的 M1 部分）：删除崩溃/取消遗留的预览副本 .part
+  void cleanupPreviewCache();
+
+  // 预览副本进度统一广播给所有窗口
+  subscribePreviewEvents((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC_CHANNELS.previewEvent, event);
+    }
+  });
+
   ipcMain.handle(IPC_CHANNELS.getAppInfo, async (): Promise<AppInfo> => {
     return {
       appName: APP_NAME,
@@ -287,6 +319,42 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(IPC_CHANNELS.mediaRelocate, async (_event, assetId: string): Promise<RelocateResult | null> => {
     return relocateMedia(assetId);
   });
+
+  ipcMain.handle(
+    IPC_CHANNELS.previewStatuses,
+    async (_event, assetIds: string[]): Promise<PreviewCopyStatus[]> => getPreviewStatuses(assetIds),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.previewGenerate,
+    async (_event, input: GeneratePreviewInput): Promise<PreviewCopyStatus> => generatePreview(input),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.previewCancel, async (_event, assetId: string): Promise<void> => {
+    await cancelPreview(assetId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.previewDelete, async (_event, assetId: string): Promise<void> => {
+    await deletePreview(assetId);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.previewList,
+    async (): Promise<PreviewCopyEntry[]> => listPreviewCopies(),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.mediaPoster,
+    async (_event, request: PosterRequest): Promise<PosterResult> => {
+      const result = await generatePoster(request.assetId, request.sourcePath, request.timeMs);
+      allowMediaPaths([result.path]);
+      return {
+        url: toAppMediaUrl(result.path),
+        cacheHit: result.cacheHit,
+        generatedMs: result.generatedMs,
+      };
+    },
+  );
 
   ipcMain.handle(
     IPC_CHANNELS.mediaCheckMissing,

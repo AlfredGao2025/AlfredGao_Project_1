@@ -4,15 +4,19 @@ import { getQingJianApi } from '../lib/api';
 import { projectDurationMs } from '@shared/project';
 import { findAudioClipAt, findVideoClipAt, videoClipSpans } from '@shared/timeline';
 import { frameToMs, msToTimecode } from '@shared/time';
-import type { AudioClip, ProjectFile, VideoClip } from '@shared/types';
+import type { AudioClip, MediaAsset, ProjectFile, VideoClip } from '@shared/types';
+import type { PreviewCopyStatus } from '@shared/ipc';
 
 interface PreviewPaneProps {
   project: ProjectFile;
   playheadMs: number;
   thumbnails: Record<string, string>;
   missingAssetIds: string[];
+  previewStatuses: Record<string, PreviewCopyStatus>;
   onSeek: (ms: number) => void;
   onRelocate: (assetId: string) => void;
+  onGeneratePreview: (asset: MediaAsset) => void;
+  onCancelPreview: (assetId: string) => void;
 }
 
 type PlayableClip = VideoClip | AudioClip;
@@ -46,18 +50,25 @@ export default function PreviewPane({
   playheadMs,
   thumbnails,
   missingAssetIds,
+  previewStatuses,
   onSeek,
   onRelocate,
+  onGeneratePreview,
+  onCancelPreview,
 }: PreviewPaneProps) {
   const { showToast } = useToast();
   const api = getQingJianApi();
   const [playing, setPlaying] = useState(false);
   const [seeking, setSeeking] = useState(false);
   const [mediaError, setMediaError] = useState<string | null>(null);
+  const [posterSrc, setPosterSrc] = useState<string | null>(null);
 
   const videoRef = useRef<HTMLVideoElement | null>(null);
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const playheadRef = useRef(playheadMs);
+  const seekingRef = useRef(false);
+  const seekStartRef = useRef<number | null>(null);
+  const posterTokenRef = useRef(0);
 
   useEffect(() => {
     playheadRef.current = playheadMs;
@@ -75,6 +86,12 @@ export default function PreviewPane({
   const videoUrl = videoAsset && api ? api.toAppMediaUrl(videoAsset.path) : undefined;
   const audioUrl = audioAsset && api ? api.toAppMediaUrl(audioAsset.path) : undefined;
 
+  // H.265 4K 8bit 只播放 1080p H.264 预览副本；缺失/生成中时不回退原片
+  const copyStatus = videoAsset ? previewStatuses[videoAsset.id] : undefined;
+  const needsCopy = Boolean(videoAsset?.needsPreviewCopy);
+  const copyReady = needsCopy && copyStatus?.state === 'ready';
+  const effectiveVideoUrl = needsCopy ? (copyReady ? copyStatus?.url : undefined) : videoUrl;
+
   const videoGain = videoSpan
     ? Math.min(1, Math.max(0, videoSpan.clip.volume * fadeGain(videoSpan.clip, playheadMs - videoSpan.startMs)))
     : 0;
@@ -88,28 +105,44 @@ export default function PreviewPane({
     const target = Math.max(0, (span.clip.sourceInMs + (ms - span.startMs)) / 1000);
     if (Math.abs(video.currentTime - target) < 0.05) {
       setSeeking(false);
+      seekingRef.current = false;
       return;
     }
     setSeeking(true);
+    seekingRef.current = true;
     video.currentTime = target;
   };
 
-  // 非播放状态下定位视频（去抖 + 定位中）
+  // 非播放状态下定位视频（去抖 + 定位中 + 长 GOP 首帧 poster）
   useEffect(() => {
-    if (playing || !videoSpan) {
+    if (playing || !videoSpan || !effectiveVideoUrl) {
       setSeeking(false);
+      seekingRef.current = false;
       return;
     }
-    const timer = window.setTimeout(() => seekVideo(videoSpan, playheadMs), 140);
+    seekStartRef.current = performance.now();
+    const timer = window.setTimeout(() => {
+      seekVideo(videoSpan, playheadMs);
+      if (videoAsset && api) {
+        const token = ++posterTokenRef.current;
+        const sourceTimeMs = videoSpan.clip.sourceInMs + (playheadMs - videoSpan.startMs);
+        void api
+          .getPoster({ assetId: videoAsset.id, sourcePath: videoAsset.path, timeMs: sourceTimeMs })
+          .then((result) => {
+            if (token === posterTokenRef.current && seekingRef.current) setPosterSrc(result.url);
+          })
+          .catch(() => undefined);
+      }
+    }, 140);
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playheadMs, videoSpan?.clip.id, playing, videoUrl]);
+  }, [playheadMs, videoSpan?.clip.id, playing, effectiveVideoUrl]);
 
   // 播放/暂停：切换片段时重新定位并继续播放
   useEffect(() => {
     const video = videoRef.current;
     if (!video) return;
-    if (playing && videoSpan && videoUrl && !videoMissing) {
+    if (playing && videoSpan && effectiveVideoUrl && !videoMissing) {
       const target = Math.max(
         0,
         (videoSpan.clip.sourceInMs + (playheadRef.current - videoSpan.startMs)) / 1000,
@@ -123,7 +156,7 @@ export default function PreviewPane({
       video.pause();
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [playing, videoSpan?.clip.id, videoUrl, videoMissing]);
+  }, [playing, videoSpan?.clip.id, effectiveVideoUrl, videoMissing]);
 
   // A1 音频：跟随播放状态，按播放头定位
   useEffect(() => {
@@ -150,6 +183,11 @@ export default function PreviewPane({
     return () => window.clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [playheadMs, audioSpan?.clip.id, playing, audioUrl]);
+
+  // 预览副本被删除/重建期间停止播放
+  useEffect(() => {
+    if (needsCopy && !copyReady && playing) setPlaying(false);
+  }, [needsCopy, copyReady, playing]);
 
   // 音量与淡化（预览中 >100% 只能按 100% 播放）
   useEffect(() => {
@@ -180,6 +218,10 @@ export default function PreviewPane({
       showToast('时间线没有视频，请先把视频添加到 V1 轨');
       return;
     }
+    if (needsCopy && !copyReady) {
+      showToast('请先生成 1080p H.264 预览副本再播放（导出不受影响）');
+      return;
+    }
     if (playing) {
       setPlaying(false);
       return;
@@ -200,27 +242,82 @@ export default function PreviewPane({
     setSeeking(false);
   };
 
+  const handleVideoSeeked = () => {
+    setSeeking(false);
+    seekingRef.current = false;
+    setPosterSrc(null);
+    const started = seekStartRef.current;
+    if (started !== null && !playing) {
+      // 性能日志（QA-06）：点击/拖动到 seek 完成的总耗时（含 140ms 去抖）
+      console.info(`[perf] seek ${videoAsset?.fileName ?? ''} ${Math.round(performance.now() - started)}ms`);
+      seekStartRef.current = null;
+    }
+  };
+
   const is4k = (videoAsset?.width ?? 0) >= 3840 || (videoAsset?.height ?? 0) >= 2160;
-  const previewLabel = is4k
-    ? videoAsset?.needsPreviewCopy
-      ? '4K H.265 源 · 播放 1080p 画布（预览副本在 M1 后续接入，当前读原片）'
-      : '4K H.264 源 · 固定 1080p 画布降采样预览'
-    : null;
+  const previewLabel = needsCopy
+    ? copyReady
+      ? '4K H.265 源 · 播放 1080p H.264 预览副本（导出读原片）'
+      : null
+    : is4k
+      ? '4K H.264 源 · 固定 1080p 画布降采样预览'
+      : null;
+
+  /** 预览副本未就绪时的占位层（PRV-02） */
+  const renderCopyGate = () => {
+    if (!needsCopy || copyReady || !videoAsset) return null;
+    const state = copyStatus?.state ?? 'missing';
+
+    if (state === 'generating') {
+      return (
+        <div className="preview-copy-gate">
+          <p>预览副本生成中 {copyStatus?.progress ?? 0}%</p>
+          <small>H.265 4K 源按 1080p H.264 副本预览，完成后自动可用（导出读原片）。</small>
+          <div className="preview-progress">
+            <span style={{ width: `${copyStatus?.progress ?? 0}%` }} />
+          </div>
+          <button type="button" className="button button-small" onClick={() => onCancelPreview(videoAsset.id)}>
+            取消生成
+          </button>
+        </div>
+      );
+    }
+
+    if (copyStatus === undefined) {
+      return (
+        <div className="preview-copy-gate">
+          <p>正在读取预览副本状态…</p>
+        </div>
+      );
+    }
+
+    return (
+      <div className="preview-copy-gate">
+        <p>{state === 'failed' ? '预览副本生成失败' : '预览副本已删除，请重建后预览'}</p>
+        <small>
+          {state === 'failed' && copyStatus.error ? copyStatus.error : '不影响原片与 4K 导出；重建后可继续预览。'}
+        </small>
+        <button type="button" className="button button-small button-primary" onClick={() => onGeneratePreview(videoAsset)}>
+          {state === 'failed' ? '重试生成' : '重建预览副本'}
+        </button>
+      </div>
+    );
+  };
 
   return (
     <section className="preview-pane">
       <div className="preview-stage">
         <div className="preview-canvas">
-          {videoUrl && !videoMissing ? (
+          {effectiveVideoUrl && !videoMissing ? (
             <video
               ref={videoRef}
-              key={videoUrl}
-              src={videoUrl}
+              key={effectiveVideoUrl}
+              src={effectiveVideoUrl}
               poster={videoAsset ? thumbnails[videoAsset.id] : undefined}
               className="preview-video"
               playsInline
               preload="auto"
-              onSeeked={() => setSeeking(false)}
+              onSeeked={handleVideoSeeked}
               onTimeUpdate={handleTimeUpdate}
               onError={() => setMediaError('当前片段无法解码，请检查编码或尝试转码为 H.264 8bit')}
               onLoadedData={() => setMediaError(null)}
@@ -254,6 +351,8 @@ export default function PreviewPane({
             </div>
           )}
 
+          {posterSrc && seeking ? <img className="preview-poster" src={posterSrc} alt="" /> : null}
+          {renderCopyGate()}
           {previewLabel ? <span className="preview-label">{previewLabel}</span> : null}
           {seeking ? <span className="preview-seek">定位中…</span> : null}
           {mediaError ? <span className="preview-error">{mediaError}</span> : null}

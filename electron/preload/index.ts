@@ -1,6 +1,6 @@
-import { contextBridge, ipcRenderer } from 'electron';
+import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC_CHANNELS, toAppMediaUrl } from '../../shared/ipc';
-import type { AppInfo, QingJianApi } from '../../shared/ipc';
+import type { AppInfo, PreviewProgressEvent, QingJianApi } from '../../shared/ipc';
 
 /**
  * preload：通过 contextBridge 暴露最小 API（contextIsolation: true，无 Node 直通）。
@@ -17,6 +17,17 @@ const api: QingJianApi = {
   importMedia: () => ipcRenderer.invoke(IPC_CHANNELS.mediaImport),
   relocateMedia: (assetId) => ipcRenderer.invoke(IPC_CHANNELS.mediaRelocate, assetId),
   checkMissingAssets: (refs) => ipcRenderer.invoke(IPC_CHANNELS.mediaCheckMissing, refs),
+  getPreviewStatuses: (assetIds) => ipcRenderer.invoke(IPC_CHANNELS.previewStatuses, assetIds),
+  generatePreview: (input) => ipcRenderer.invoke(IPC_CHANNELS.previewGenerate, input),
+  cancelPreview: (assetId) => ipcRenderer.invoke(IPC_CHANNELS.previewCancel, assetId),
+  deletePreview: (assetId) => ipcRenderer.invoke(IPC_CHANNELS.previewDelete, assetId),
+  listPreviewCopies: () => ipcRenderer.invoke(IPC_CHANNELS.previewList),
+  onPreviewEvent: (callback) => {
+    const listener = (_event: IpcRendererEvent, payload: PreviewProgressEvent) => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.previewEvent, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.previewEvent, listener);
+  },
+  getPoster: (request) => ipcRenderer.invoke(IPC_CHANNELS.mediaPoster, request),
 };
 
 contextBridge.exposeInMainWorld('qingjian', api);

@@ -1514,3 +1514,131 @@ code {
 .media-actions {
   margin-top: 4px;
 }
+
+/* ---------- M1 余项：预览副本与 poster ---------- */
+
+.badge-ok {
+  border-color: #2f6b52;
+  background: rgba(62, 207, 142, 0.14);
+  color: #79e0b3;
+}
+
+.preview-copy-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 5px;
+  font-size: 10.5px;
+}
+
+.preview-copy-row.is-compact {
+  margin-top: 2px;
+}
+
+.preview-copy-text {
+  flex: 1;
+  min-width: 62px;
+  color: var(--text-muted);
+}
+
+.preview-copy-text.is-ready {
+  color: #79e0b3;
+}
+
+.preview-copy-text.is-failed {
+  color: #f0a0a8;
+}
+
+.preview-copy-text.is-generating {
+  color: #cfdcff;
+}
+
+.preview-poster {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  background: #05070a;
+}
+
+.preview-copy-gate {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  background: rgba(5, 7, 10, 0.9);
+  text-align: center;
+}
+
+.preview-copy-gate p {
+  color: var(--text);
+  font-size: 13px;
+}
+
+.preview-copy-gate small {
+  max-width: 420px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
+.preview-progress {
+  width: min(320px, 70%);
+  height: 6px;
+  border-radius: 999px;
+  background: #1d2432;
+  overflow: hidden;
+}
+
+.preview-progress span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  transition: width 0.2s linear;
+}
+
+.copy-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.copy-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--bg-elevated);
+}
+
+.copy-info {
+  min-width: 0;
+}
+
+.copy-name {
+  overflow: hidden;
+  font-size: 12.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.copy-row .muted.small {
+  word-break: break-all;
+}
+
+.copy-actions {
+  display: flex;
+  flex: 0 0 auto;
+  gap: 6px;
+}

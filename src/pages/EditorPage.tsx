@@ -22,6 +22,7 @@ import MediaPane from '../editor/MediaPane';
 import PreviewPane from '../editor/PreviewPane';
 import InspectorPane from '../editor/InspectorPane';
 import Timeline from '../editor/Timeline';
+import { usePreviewCopies } from '../editor/usePreviewCopies';
 import { saveStateText, useEditorProject } from '../editor/useEditorProject';
 
 /** 编辑器（M1）：素材库 + 固定 1080p 预览 + 检查器 + V1/A1/S1 时间线 */
@@ -48,6 +49,7 @@ export default function EditorPage() {
   const [selection, setSelection] = useState<Selection | null>(null);
   const [pendingDelete, setPendingDelete] = useState<Selection | null>(null);
   const [pendingRemoveAsset, setPendingRemoveAsset] = useState<MediaAsset | null>(null);
+  const previewCopies = usePreviewCopies(project);
 
   // 切换项目时重置播放头与选中
   useEffect(() => {
@@ -58,6 +60,14 @@ export default function EditorPage() {
   }, [projectId]);
 
   const seek = useCallback((ms: number) => setPlayheadMs(Math.max(0, Math.round(ms))), []);
+
+  /** 导入后自动为 H.265 4K 8bit 源生成 1080p 预览副本（MED-08） */
+  const handleImport = useCallback(async () => {
+    const fresh = await importMedia();
+    for (const asset of fresh) {
+      if (asset.needsPreviewCopy) void previewCopies.generate(asset);
+    }
+  }, [importMedia, previewCopies]);
 
   // 删除/裁剪导致项目变短时，把播放头收回末尾，避免停在空画面上
   useEffect(() => {
@@ -200,7 +210,7 @@ export default function EditorPage() {
           <span className="muted small">
             {CANVAS.width}×{CANVAS.height} · {CANVAS.fps}fps
           </span>
-          <button type="button" className="button button-small" onClick={() => void importMedia()}>
+          <button type="button" className="button button-small" onClick={() => void handleImport()}>
             导入素材
           </button>
         </div>
@@ -212,10 +222,14 @@ export default function EditorPage() {
           thumbnails={thumbnails}
           waveforms={waveforms}
           missingAssetIds={missingAssetIds}
-          onImport={() => void importMedia()}
+          previewStatuses={previewCopies.statuses}
+          onImport={() => void handleImport()}
           onAdd={addAsset}
           onRelocate={(assetId) => void relocateAsset(assetId)}
           onRemove={(asset) => setPendingRemoveAsset(asset)}
+          onGeneratePreview={(asset) => void previewCopies.generate(asset)}
+          onCancelPreview={(assetId) => void previewCopies.cancel(assetId)}
+          onDeletePreview={(assetId) => void previewCopies.remove(assetId)}
         />
 
         <PreviewPane
@@ -223,14 +237,21 @@ export default function EditorPage() {
           playheadMs={playheadMs}
           thumbnails={thumbnails}
           missingAssetIds={missingAssetIds}
+          previewStatuses={previewCopies.statuses}
           onSeek={seek}
           onRelocate={(assetId) => void relocateAsset(assetId)}
+          onGeneratePreview={(asset) => void previewCopies.generate(asset)}
+          onCancelPreview={(assetId) => void previewCopies.cancel(assetId)}
         />
 
         <InspectorPane
           project={project}
           selection={selection}
           missingAssetIds={missingAssetIds}
+          previewStatuses={previewCopies.statuses}
+          onGeneratePreview={(asset) => void previewCopies.generate(asset)}
+          onCancelPreview={(assetId) => void previewCopies.cancel(assetId)}
+          onDeletePreview={(assetId) => void previewCopies.remove(assetId)}
           onUpdateAudio={handleUpdateAudio}
           onMoveVideo={handleMoveVideo}
           onMoveAudio={handleMoveAudio}
