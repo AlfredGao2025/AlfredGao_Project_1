@@ -2,9 +2,9 @@
 
 个人自用、本地优先的桌面视频剪辑工具。目标能力对齐剪映类工具的常用路径：导入素材 → 单轨时间线剪辑 → 预览 → 字幕 → 导出成片，智能字幕完全在本地完成（本地 ASR + 本地翻译，无云端 API / API Key / 上传）。
 
-**当前仓库状态：M4 本地翻译与校对**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出 → 本地 ASR → 本地翻译/校对」主链路。M4 在 M3 翻译批处理之上补齐了应用前逐条改译文、失败行三种回写方式、原文只读/译文可编辑、单条本地重译、合并/拆分保留原文，以及内存/耗时提示。真实 whisper.cpp / Opus-MT 运行时不随仓库提供，当前环境未下载模型，流程由**明确标注的演示引擎**验证；模型检测、下载/导入/删除与真实引擎适配层已就绪。
+**当前仓库状态：M4 本地翻译与校对**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出 → 本地 ASR → 本地翻译/校对」主链路。M4 在 M3 翻译批处理之上补齐了应用前逐条改译文、失败行三种回写方式、原文只读/译文可编辑、单条本地重译、合并/拆分保留原文，以及内存/耗时提示。真实运行时与模型不随仓库提供；本机已完成一次真实模型验收（whisper.cpp v1.9.6 + 官方 ggml-base、CTranslate2 int8 Opus-MT en→zh）：**10 分钟真实语音识别 51.2s（WER 7.8%）**、**200 行翻译约 2.5s**，均远低于验收线；译文属“可读草稿”级、需人工校对。数据与局限见[真实模型验收](#真实模型验收本地实测)。
 
-> 说明：产品文档把翻译排在 M4。M3 已提前落地翻译引擎骨架、批处理与检查点；M4 继续补齐 `TR-03/TR-04` 的回写策略、校对与单条重译，以及 `TR-05` 的进度/内存提示。真实 Opus-MT 推理质量与性能仍待模型和运行时到位后实测。
+> 说明：产品文档把翻译排在 M4。M3 已提前落地翻译引擎骨架、批处理与检查点；M4 继续补齐 `TR-03/TR-04` 的回写策略、校对与单条重译，以及 `TR-05` 的进度/内存提示。真实 Opus-MT 推理质量与性能已在本地 int8 模型上实测，结论为“速度达标、质量可读但需校对”。
 
 ## 目录
 
@@ -124,7 +124,7 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
 - **下载源（可选）**：设置 `QINGJIAN_MODEL_BASE_URL` 后可按文件名下载（`ggml-base-q5_1.bin`、`ggml-small-q5_1.bin`、`ggml-medium-q5_0.bin`、`opus-mt-int8.bin`），支持 `.part` 续传；可用 `QINGJIAN_MODEL_SHA256_ASR_SMALL` 等环境变量指定期望 SHA-256。
 - **whisper.cpp**：设置 `QINGJIAN_WHISPER` 指向 `whisper-cli`（或确保其在 PATH 中），并准备所选档位模型；主进程按 `-m <model> -f <wav> -oj -of <prefix>` 调用并解析 JSON。
 - **Opus-MT 运行时**：设置 `QINGJIAN_OPUS_RUNNER` 指向外部 runner；接口约定为 `--model <file> --input <json> --output <json> --target zh [--source en|ja]`，输入 `{ lines: string[] }`，输出等长 JSON 字符串数组。
-- **兜底**：真实引擎/模型不可用时，界面显示“未检测到 whisper.cpp / Opus-MT 运行时”与“模型未下载”，开始按钮禁用；勾选“使用演示引擎”后可跑通分块、检查点、续跑、入轨与翻译回写，结果明确标注“演示引擎 / [演示]”。本环境未下载真实模型，真实识别/翻译质量与性能**尚未实测**。
+- **兜底**：真实引擎/模型不可用时，界面显示“未检测到 whisper.cpp / Opus-MT 运行时”与“模型未下载”，开始按钮禁用；勾选“使用演示引擎”后可跑通分块、检查点、续跑、入轨与翻译回写，结果明确标注“演示引擎 / [演示]”。本机已完成真实模型实测（whisper.cpp base + CTranslate2 int8 Opus-MT，纯 CPU），数据见[真实模型验收](#真实模型验收本地实测)；演示引擎仅用于没有模型时的流程验证。
 
 ## 安装与运行
 
@@ -233,7 +233,7 @@ npm run test
 未实现（按里程碑推进）：
 
 - M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理（当前为单条删除/设置页列表）
-- M4 真实模型验收：真实 whisper.cpp 识别、Opus-MT 翻译的质量/耗时（10 分钟素材 ≤12 分钟、200 行 ≤2 分钟）尚未在模型与运行时到位后实测；当前演示引擎只验证流程与交互，不代表翻译质量
+- M4 真实模型验收剩余项：只测了英文语音与英→中翻译（中文语音、日→中翻译未测）；本机无 GPU/`--disable-gpu`，CUDA/Metal 分支未验证；10 分钟素材由 118s 真实语音循环生成，只代表耗时口径、不代表内容多样性；`ggml-base-q5_1.bin` 实际是官方 f16 base（体积 148MB），Opus 侧用的是 CTranslate2 int8 转换版，量化前后质量未做对照
 - M5 打磨：统一的“任务中心”页面（当前导出、模型、ASR、翻译分别有进度入口）、模型下载/导入的自动化端到端用例（真实模型源未提供）
 - V1 明确不做：多轨/画中画、转场、变速、调色、关键帧、软字幕封装、撤销/重做、云同步/账号/API Key
 
@@ -291,16 +291,63 @@ npm run test
 | M3 ASR 分块/取消/续跑/入轨（CDP 驱动） | Electron + 21 分钟 H.264 测试视频 | 通过：按 10 分钟/5 秒重叠切成 3 块；首块完成后取消 → 检查点状态 `canceled`、保留 1 块/150 段、当前块 WAV 删除；继续识别从第 2 块开始，最终 316 段（重叠去重后有序不重叠）；导入 S1 后项目 316 条字幕，面板计数一致 |
 | M3 翻译批次/续跑/部分失败 | Electron IPC 管线 | 通过：2600 行按 200 行/批切 13 批；完成首批后取消 → 检查点保留 1 批/200 行；再次开始 `resumed=true`、已完成批不重跑，最终 2600 行/13 批/0 失败且 id 无重复；含 `[[FAIL]]` 的 3 行项目 → 1 行失败、其余 2 行正常，失败行保留错误信息；`retryFailed` 复用检查点 |
 | M3 翻译应用（CDP 驱动） | Electron + 远程调试 | 通过：316 行英文演示字幕全部生成中文译文；应用后 316 条字幕 `translated=true`、`sourceText` 保留英文原文、字幕列表显示“译”标记；中文字幕跳过规则由单测覆盖 |
-| M3 演示引擎说明 | Electron 弹窗 | 演示识别/翻译结果均带“演示引擎 / [演示]”标注；真实 whisper.cpp / Opus-MT 未安装、模型未下载，**真实识别与翻译质量/性能未实测** |
+| M3 演示引擎说明 | Electron 弹窗 | 演示识别/翻译结果均带“演示引擎 / [演示]”标注；未配置真实引擎时开始按钮禁用、勾选后才可开始（真实引擎实测见“真实模型验收”） |
 | M4 翻译结果校对与应用（CDP 驱动） | Electron + 远程调试 | 通过：4 条英文字幕（含 1 条 `[[FAIL]]`）演示翻译后，结果预览 4 行原文+可编辑译文；应用前修改第二行译文被保留；应用后 3 行 `translated=true`、`sourceText`/`sourceLang` 保留、失败行 `translationFailed=true` 且保留原文；三种回写方式选项齐全 |
 | M4 检查器校对/单条重译（CDP 驱动） | Electron + 远程调试 | 通过：检查器显示只读原文与可编辑译文；译文清空失焦恢复有效值；单条重译从 `sourceText` 重新生成、原文不变；失败行重译给出 `[[FAIL]]` 具体原因并保留原文 |
 | M4 合并/拆分/SRT（CDP 驱动） | Electron + 远程调试 | 通过：合并后 `sourceText` 同时包含两条原文且保留 `sourceLang=en`；拆分后两段均保留原文/源语言；SRT 预览使用译文 |
-| M4 常驻内存提示 | Electron 设置页 | 通过：显示“内存可用：small（约 0.5GB）与 Opus（约 0.3GB）常驻串行；V1 不支持 large-v3”，并展示空闲内存与磁盘检查；真实内存占用未实测 |
+| M4 常驻内存提示 | Electron 设置页 | 通过：显示“内存可用：small（约 0.5GB）与 Opus（约 0.3GB）常驻串行；V1 不支持 large-v3”，并展示空闲内存与磁盘检查；实测 whisper base 峰值 RSS 约 380MB、CT2 int8 Opus runner 约 660MB（含 Python/CT2 运行时），Opus 口径偏乐观（见风险） |
+| 真实 ASR 验收（whisper.cpp base，CDP 驱动） | Electron + 真实语音 | 通过：2 分钟素材（118.47s）12.6s/22 段/WER 8.66%；**10 分钟素材 51.2s**/111 段/1 块/语言检测 en，远低于 12 分钟验收线；界面标记 whisper.cpp、无演示标注 |
+| 真实翻译验收（Opus-MT int8，CDP 驱动） | Electron + CTranslate2 | 通过：22 条真实 ASR 字幕 3s 完成（6.8 行/秒、0 失败、`engine=opus`、界面标记 Opus-MT int8）；应用后 `translated=true` 且保留 `sourceText`；200 行 runner 实测 2.2–2.5s（含启动 4.7–5.2s），远低于 2 分钟；质量见“真实模型验收” |
 | 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页（M1 验证，M2 未重新打包） |
 
-截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`；M3 截图 `m3-01-dialog.png`、`m3-02-model-missing.png`、`m3-03-asr-progress.png`、`m3-04-canceled.png`、`m3-05-asr-result.png`、`m3-06-imported.png`、`m3-07-translate-config.png`、`m3-08-translate-result.png`、`m3-09-editor-translated.png`、`m3-10-settings-models.png`；M4 截图 `m4-01-translate-result.png`、`m4-02-applied.png`、`m4-03-proofread.png`、`m4-04-retranslate-failed.png`、`m4-05-merged-split.png`、`m4-06-srt.png`、`m4-07-settings-memory.png`。
+截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`；M2 遗留截图 `m2x-export-precheck.png`、`m2x-export-dock-progress.png`、`m2x-export-dock-canceled.png`、`m2x-export-dock-done.png`、`m2x-font-fallback-frame.png`；M3 截图 `m3-01-dialog.png`、`m3-02-model-missing.png`、`m3-03-asr-progress.png`、`m3-04-canceled.png`、`m3-05-asr-result.png`、`m3-06-imported.png`、`m3-07-translate-config.png`、`m3-08-translate-result.png`、`m3-09-editor-translated.png`、`m3-10-settings-models.png`；M4 截图 `m4-01-translate-result.png`、`m4-02-applied.png`、`m4-03-proofread.png`、`m4-04-retranslate-failed.png`、`m4-05-merged-split.png`、`m4-06-srt.png`、`m4-07-settings-memory.png`；真实模型验收截图 `m4-real-01-asr-2min.png`、`m4-real-02-asr-10min.png`、`m4-real-03-tr-result.png`、`m4-real-04-tr-applied.png`。
 
 > 环境说明：本机无桌面会话，使用 Xvfb 虚拟显示 + `--no-sandbox` 启动 Electron 进行验证；Electron 二进制通过 `ELECTRON_MIRROR` 镜像下载（默认源在本网络下超时）。
+
+## 真实模型验收（本地实测）
+
+> 环境：Linux / 5 核 CPU（无 GPU）/ `--disable-gpu` / Xvfb；whisper.cpp v1.9.6（源码编译），模型为官方 `ggml-base.bin`（f16，147,951,465 字节，按应用约定命名为 `ggml-base-q5_1.bin`——**文件名沿用，内容不是 q5_1 量化版**）；翻译为 `Helsinki-NLP/opus-mt-en-zh` 的 CTranslate2 int8 版（`model.bin` 79,567,635 字节，`source.spm`/`target.spm` 与官方 SHA-256 一致），运行时 `ctranslate2 4.8.1` + `sentencepiece`。
+> 语音素材为 LibriSpeech 真实英文朗读（`hf-internal-testing/librispeech_asr_dummy`，73 条），按整句拼接、句间 0.8s 静音；10 分钟素材由其中 118s 循环生成。下列数字均由真实引擎产出，未使用演示引擎。
+
+### ASR（whisper.cpp + ggml-base，CPU，auto 语言检测）
+
+| 调用方式 | 音频 | 耗时 | 实时倍率 | 语言检测 | WER |
+| --- | --- | --- | --- | --- | --- |
+| CLI `whisper-cli` | 118s | 10.2s | 11.6× | en（p=0.9998） | 7.48% |
+| CLI `whisper-cli` | **600s** | **49.2s** | **12.2×** | en（p=0.9998） | 7.80%（前 5 循环） |
+| 应用内（CDP 驱动） | 118s | 12.6s | 9.4× | en | 8.66% |
+| 应用内（CDP 驱动） | **600s** | **51.2s** | **11.7×** | en | — |
+
+- 验收线 10 分钟素材 ≤12 分钟：**实测 51.2s，约为上限的 7%**，余量充足；应用内比 CLI 多约 2s（FFmpeg 提取 WAV + IPC + 检查点写入）。
+- WER 口径：转大写、去标点、`MISTER→MR` 后按词计算（编辑距离 / 参考词数），参考 254 词；未做数字/缩写归一化，严格 WER 可能略低。
+- 体感：连续朗读基本逐句正确；专有名词（Birkett Foster、Linnell、Michelangelo）与生僻词（similes→“similarly”、finish→“Finnish”）偶有错词；10 分钟连续识别无漂移、无重复幻觉。
+- 峰值内存：whisper base（f16）约 380MB RSS。
+
+### 翻译（Opus-MT int8 / CTranslate2，CPU，英→中）
+
+| 场景 | 行数 | 纯推理 | 端到端（含进程/模型加载） | 速度 | 失败行 |
+| --- | --- | --- | --- | --- | --- |
+| runner CLI | 200 | 2.15–2.47s | 4.7–5.2s | 约 85 行/秒 | 0 |
+| runner CLI | 800 | 8.05s | 9.5s | 约 100 行/秒 | 0 |
+| 应用内（CDP 驱动，单批） | 22 | — | 约 3s | 6.8 行/秒（界面统计，含批处理与检查点） | 0 |
+
+- 验收线 200 行 ≤2 分钟：**实测约 5s（含进程启动），约为上限的 4%**。
+- 参数：`intra_threads=4–5`、`beam_size=2`、`no_repeat_ngram_size=3`；beam=1 再快约 40%，但个别句子更生硬。
+- 质量（人工审阅 200 行 + 22 条真实 ASR 字幕）：
+  - 通顺：`Still I will proudly declare that there is something queer about it.` → `我仍然自豪地宣布,有 怪异的东西。`
+  - 生硬：`As for etchings, there are two kinds, British and foreign.` → `至于雕刻,有两种英国和外国的`
+  - 断裂（ASR 半句导致）：`He has graved oats, whether Sir Frederick…` → `他吃过麦片弗雷德里克·雷顿爵士的作品是否真的是希腊语`
+- 主要问题：①被切成半句时译文常断裂/语义漂移；②长句易漏译后半段；③搭配生硬、偶有重复（`他最痛苦地哀痛地哀哀叹离婚`）；④中文标点与空格不规范（runner 已清理汉字间空格）。
+- 结论：**可作初稿/占位，不能直接交付**；M4 的“应用前逐条改译文 + 单条重译”正对应这一质量水位。
+- 峰值内存：runner 进程约 660MB RSS（int8 模型 79.5MB，其余为 CTranslate2/Python 运行时与线程工作区），高于文档“Opus≈0.3GB”的估算。
+
+截图：`screenshots/m4-real-01-asr-2min.png`、`m4-real-02-asr-10min.png`、`m4-real-03-tr-result.png`、`m4-real-04-tr-applied.png`。
+
+### 联调踩坑
+
+- CTranslate2 转换版 `config.json` 为 `add_source_eos=false`，源端不手动补 `</s>` 时该模型会输出 `你好,你好,你好…` 这类重复幻觉；补上即恢复，`beam_size`/`repetition_penalty` 都不是根因。runner 已内置并注释。
+- HuggingFace 直连不稳定（TLS/断流后模型截断，whisper 报 “expected 245 tensors, got 239”），改用 `hf-mirror.com` 并按 LFS 声明体积校验后可用。
+- `librispeech_asr_dummy` 的 parquet（9.7MB）足够做质量与耗时验收，无需下载 337MB 的 openslr 全集。
 
 ## 性能验收（MED-06 / POC-01）
 
@@ -371,9 +418,9 @@ git push -u origin main
 - 预览中片段音量 >100% 只能按 100% 播放（HTMLMediaElement 上限），导出按实际增益映射。
 - 项目重命名、撤销/重做未提供（撤销为 V1 明确不做）。
 - 仅验证了 Linux 上的运行与 `dir` 级打包；Windows NSIS / macOS DMG 需在对应平台执行 `npm run dist`（未做签名/公证）。
-- 智能字幕真实引擎与模型：仓库不提供 whisper.cpp / Opus-MT 运行时与模型；本环境未下载模型，`QINGJIAN_WHISPER` 与 `QINGJIAN_OPUS_RUNNER` 均未配置，因此真实识别/翻译的准确率、语言检测、GPU 回退与性能验收（10 分钟素材 ≤12 分钟、200 行 ≤2 分钟）**均未实测**，只用演示引擎验证了分块、检查点、续跑、去重、入轨与回写流程。
+- 智能字幕真实引擎与模型：仓库不提供 whisper.cpp / Opus-MT 运行时与模型。本机已用 whisper.cpp base 与 CTranslate2 int8 Opus-MT 完成真实验收（10 分钟素材 51.2s、200 行约 5s，均达标），但仍存在缺口：只测英文语音与英→中翻译（中文语音、日→中未测）；无 GPU，CUDA/Metal 分支未验证；10 分钟素材是 118s 音频循环，仅代表耗时口径；`ggml-base-q5_1.bin` 实为 f16 base，Opus 为 int8 转换版，量化前后质量未对照；WER/译文质量均为人工抽检，不构成质量承诺。
 - 模型下载仅实现 HTTP(S) 源 + `.part` 续传 + 可选 SHA-256；本环境未配置 `QINGJIAN_MODEL_BASE_URL`，下载链路未做真实网络实测；“导入本地模型”会复制文件并按体积/哈希记录，但未与官方 manifest 比对。
-- Opus-MT runner 的 CLI/JSON 契约是项目自定义适配层（`--model/--input/--output/--target`），未与真实运行时联调；翻译质量不做承诺，界面提示“本地翻译结果供参考”。
+- Opus-MT runner 的 CLI/JSON 契约（`--model/--input/--output/--target`）已与真实 CTranslate2 int8 模型联调通过，但译文质量只到“可读草稿”：半句/长句易断裂漏译、搭配生硬，界面提示“本地翻译结果供参考”，不承诺可直接交付。另外该模型峰值内存约 660MB，高于界面上“Opus≈0.3GB”的提示；`estimateTranslationTimeMs` 按 600ms/行估算（22 行估 13.2s、实际 3s），预计耗时/剩余时间明显偏保守，后续应按实测速度回填。
 - ASR 为单任务串行（与翻译/模型下载互斥）：CPU 识别期间只能等待或取消；当前没有独立“任务中心”，关闭智能字幕弹窗后进度仍在主进程运行，但需重新打开弹窗查看（导出除外，有侧栏入口）。
 - ASR 只识别 V1 原声，A1 音乐不参与；切块固定 10 分钟（文档允许 10–15 分钟），重叠固定 5 秒；块内无并行、无 GPU 加速分支的实机验证。
 - 翻译应用前可逐条修改，但仍按批次整批回写；结果预览最多展示/编辑前 50 行，更多行需应用后在字幕面板校对。单条重译不写 `tr-job.json`、不支持中途取消（只调用一次 runner），批量翻译仍可取消并续跑。
