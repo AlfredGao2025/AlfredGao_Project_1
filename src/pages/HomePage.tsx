@@ -8,7 +8,7 @@ import ConfirmDialog from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { getQingJianApi } from '../lib/api';
 
-const M1_DONE = [
+const M2_DONE = [
   '素材导入：ffprobe 探测、10GB 上限、4K/编码/位深/HDR 兼容判定',
   '素材库：缩略图/波形、筛选搜索、4K 标识、缺失素材重新定位/移除',
   '时间线：V1 无空隙入轨、波纹裁剪、分割、波纹删除、前移/后移/拖拽重排',
@@ -16,12 +16,15 @@ const M1_DONE = [
   '预览：固定 1080p 画布、播放/暂停、逐帧、拖动定位、app-media:// 读取',
   'H.265 4K：自动生成 1080p H.264 预览副本（进度/取消/删除/重建 + 设置页缓存管理）',
   '长 GOP：seek 首帧 poster 占位与「定位中」提示，输出 seek 性能日志',
+  '手动字幕：新建 3s、编辑（空值恢复）、删除确认、0.1s 微调、合并/拆分、不重叠',
+  '字幕样式：字号 36–72、颜色/描边/位置/背景条，预览与 ASS 共用参数（4K 2×）',
+  'SRT 导出：UTF-8、按开始时间、不写样式；ASS 默认烧录，可关闭输出无字幕视频',
+  '导出：1080p 默认 / 4K30 可选，空间预检、进度/取消/完成、.part 原子替换与残留清理',
   '数据：自动保存、1 个备份与恢复、删除二次确认、项目列表',
 ];
 
 const NEXT_STEPS = [
   'M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理',
-  'M2：手动字幕、字幕样式、SRT 与 1080p / 4K30 导出',
   'M3 / M4：本地 ASR 与本地翻译（M3 不依赖 M4）',
 ];
 
@@ -90,7 +93,7 @@ export default function HomePage() {
     <div className="page">
       <header className="page-header">
         <div>
-          <p className="eyebrow">M1 · 基础剪辑</p>
+          <p className="eyebrow">M2 · 字幕与导出</p>
           <h1>轻剪</h1>
           <p className="lead">
             个人自用、本地优先的桌面视频剪辑工具：导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 导出。
@@ -174,9 +177,9 @@ export default function HomePage() {
 
       <div className="two-column">
         <section className="panel">
-          <h2 className="panel-title">M1 已实现</h2>
+          <h2 className="panel-title">M2 已实现</h2>
           <ul className="check-list">
-            {M1_DONE.map((item) => (
+            {M2_DONE.map((item) => (
               <li key={item}>{item}</li>
             ))}
           </ul>

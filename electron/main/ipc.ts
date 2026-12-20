@@ -1,10 +1,14 @@
-import { stat } from 'node:fs/promises';
+import { stat, writeFile } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { BrowserWindow, app, dialog, ipcMain } from 'electron';
+import { BrowserWindow, app, dialog, ipcMain, shell } from 'electron';
 import { IPC_CHANNELS, toAppMediaUrl } from '../../shared/ipc';
 import type {
   AppInfo,
+  ExportPrecheckInput,
+  ExportPrecheckResult,
+  ExportStartRequest,
+  ExportStartResult,
   GeneratePreviewInput,
   ImportMediaResult,
   LoadProjectResult,
@@ -32,6 +36,13 @@ import {
   waveformPathOf,
 } from './media';
 import { deleteProject, listProjects, loadProject, saveProject } from './projects';
+import {
+  cancelExport,
+  cleanupExportResidue,
+  precheckExport,
+  startExport as startExportJob,
+  subscribeExportEvents,
+} from './export';
 import {
   cancelPreview,
   cleanupPreviewCache,
@@ -268,13 +279,19 @@ function buildLoadResult(
 
 /** 注册主进程 IPC 处理器（M1：项目读写、素材导入/定位、缺失检查） */
 export function registerIpcHandlers(): void {
-  // 启动清理（JOB-03 的 M1 部分）：删除崩溃/取消遗留的预览副本 .part
+  // 启动清理（JOB-03）：预览副本 .part 与导出残留（.part/ASS）
   void cleanupPreviewCache();
+  void cleanupExportResidue();
 
-  // 预览副本进度统一广播给所有窗口
+  // 预览副本 / 导出进度统一广播给所有窗口
   subscribePreviewEvents((event) => {
     for (const win of BrowserWindow.getAllWindows()) {
       win.webContents.send(IPC_CHANNELS.previewEvent, event);
+    }
+  });
+  subscribeExportEvents((event) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC_CHANNELS.exportEvent, event);
     }
   });
 
@@ -353,6 +370,61 @@ export function registerIpcHandlers(): void {
         cacheHit: result.cacheHit,
         generatedMs: result.generatedMs,
       };
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.exportPrecheck,
+    async (_event, input: ExportPrecheckInput): Promise<ExportPrecheckResult> => precheckExport(input),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.exportChooseTarget,
+    async (_event, input: { defaultName: string }): Promise<{ canceled: boolean; path?: string }> => {
+      const options = {
+        title: '导出视频',
+        defaultPath: join(app.getPath('downloads'), input.defaultName),
+        filters: [{ name: 'MP4 视频', extensions: ['mp4'] }],
+      };
+      const win = focusedWindow();
+      const picked = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      if (picked.canceled || !picked.filePath) return { canceled: true };
+      const path = picked.filePath.toLowerCase().endsWith('.mp4')
+        ? picked.filePath
+        : `${picked.filePath}.mp4`;
+      return { canceled: false, path };
+    },
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.exportStart,
+    async (_event, request: ExportStartRequest): Promise<ExportStartResult> => startExportJob(request),
+  );
+
+  ipcMain.handle(IPC_CHANNELS.exportCancel, async (_event, jobId: string): Promise<void> => {
+    await cancelExport(jobId);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.exportReveal, async (_event, path: string): Promise<void> => {
+    shell.showItemInFolder(path);
+  });
+
+  ipcMain.handle(
+    IPC_CHANNELS.srtSave,
+    async (_event, content: string, defaultName: string): Promise<{ saved: boolean; path?: string }> => {
+      const options = {
+        title: '导出 SRT 字幕',
+        defaultPath: join(app.getPath('documents'), defaultName),
+        filters: [{ name: 'SubRip 字幕', extensions: ['srt'] }],
+      };
+      const win = focusedWindow();
+      const picked = win ? await dialog.showSaveDialog(win, options) : await dialog.showSaveDialog(options);
+      if (picked.canceled || !picked.filePath) return { saved: false };
+      const path = picked.filePath.toLowerCase().endsWith('.srt')
+        ? picked.filePath
+        : `${picked.filePath}.srt`;
+      await writeFile(path, content, 'utf8');
+      return { saved: true, path };
     },
   );
 

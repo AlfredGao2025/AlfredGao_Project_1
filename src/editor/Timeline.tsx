@@ -7,8 +7,10 @@ import {
 } from 'react';
 import { formatDuration, msToTimecode, snapMsToFrame } from '@shared/time';
 import { projectDurationMs } from '@shared/project';
-import { audioClipSpans, videoClipSpans, type Selection } from '@shared/timeline';
+import { audioClipSpans, videoClipSpans } from '@shared/timeline';
 import type { AudioClip, ProjectFile } from '@shared/types';
+import { sortedSubtitles } from '@shared/subtitles';
+import type { EditorSelection } from './selection';
 
 /** 每秒像素（时间线宽度随项目时长自动撑开） */
 const PPS = 32;
@@ -18,9 +20,9 @@ const MIN_TIMELINE_MS = 12_000;
 interface TimelineProps {
   project: ProjectFile;
   playheadMs: number;
-  selection: Selection | null;
+  selection: EditorSelection | null;
   missingAssetIds: string[];
-  onSelect: (selection: Selection | null) => void;
+  onSelect: (selection: EditorSelection | null) => void;
   onSeek: (ms: number) => void;
   onTrim: (kind: 'video' | 'audio', clipId: string, edge: 'start' | 'end', deltaMs: number) => void;
   onMoveAudio: (clipId: string, deltaMs: number) => void;
@@ -57,6 +59,7 @@ export default function Timeline({
 
   const videoSpans = useMemo(() => videoClipSpans(project), [project]);
   const audioSpans = useMemo(() => audioClipSpans(project), [project]);
+  const subtitleItems = useMemo(() => sortedSubtitles(project), [project]);
   const assetById = useMemo(
     () => new Map(project.media.map((asset) => [asset.id, asset])),
     [project.media],
@@ -65,6 +68,7 @@ export default function Timeline({
 
   const selectedVideo = selection?.kind === 'video' ? selection.id : null;
   const selectedAudio = selection?.kind === 'audio' ? selection.id : null;
+  const selectedSubtitle = selection?.kind === 'subtitle' ? selection.id : null;
 
   /** 点击轨道空白：移动播放头（帧对齐）并取消选中 */
   const seekFromEvent = (event: ReactMouseEvent<HTMLDivElement>) => {
@@ -258,8 +262,31 @@ export default function Timeline({
               ) : null}
             </div>
 
-            <div className="lane lane-subtitle">
-              <span className="lane-empty">S1 字幕轨：手动字幕与智能字幕在 M2 / M3 接入</span>
+            <div className="lane lane-subtitle" onClick={seekFromEvent}>
+              {subtitleItems.map((item) => {
+                const isSelected = selectedSubtitle === item.id;
+                return (
+                  <div
+                    key={item.id}
+                    className={isSelected ? 'clip clip-subtitle is-selected' : 'clip clip-subtitle'}
+                    style={{ left: msToPx(item.startMs), width: Math.max(msToPx(item.endMs - item.startMs), 18) }}
+                    onClick={(event) => {
+                      event.stopPropagation();
+                      onSelect({ kind: 'subtitle', id: item.id });
+                      onSeek(item.startMs);
+                    }}
+                    title={`${item.text} · ${msToTimecode(item.startMs)} – ${msToTimecode(item.endMs)}`}
+                  >
+                    <div className="clip-content">
+                      <span className="clip-name">{item.text.replace(/\n/g, ' ') || '（空）'}</span>
+                      <span className="clip-meta">{formatDuration(item.endMs - item.startMs)}</span>
+                    </div>
+                  </div>
+                );
+              })}
+              {subtitleItems.length === 0 ? (
+                <span className="lane-empty">S1 为空：在左侧“字幕”面板点“＋ 新建字幕”</span>
+              ) : null}
             </div>
 
             <div className="lane lane-audio" onClick={seekFromEvent}>

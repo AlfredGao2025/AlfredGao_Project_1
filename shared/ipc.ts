@@ -1,4 +1,6 @@
+import type { ExportPresetId } from './constants';
 import type { MediaAsset, ProjectFile } from './types';
+import type { SpaceAssessment } from './export';
 
 /**
  * 主进程 ↔ 渲染进程的 IPC 契约（typed IPC 的唯一来源）。
@@ -22,6 +24,13 @@ export const IPC_CHANNELS = {
   previewDelete: 'preview:delete',
   previewList: 'preview:list',
   previewEvent: 'preview:event',
+  exportPrecheck: 'export:precheck',
+  exportChooseTarget: 'export:choose-target',
+  exportStart: 'export:start',
+  exportCancel: 'export:cancel',
+  exportReveal: 'export:reveal',
+  exportEvent: 'export:event',
+  srtSave: 'srt:save',
 } as const;
 
 /** 应用与运行环境信息（设置页展示，用于验证主进程/preload 链路） */
@@ -160,6 +169,59 @@ export interface PosterResult {
   generatedMs: number;
 }
 
+/** 导出阶段（准备/合成/封装） */
+export type ExportStage = 'preparing' | 'rendering' | 'finalizing';
+
+/** 导出进度事件（主进程 → 渲染进程） */
+export interface ExportProgressEvent {
+  jobId: string;
+  stage: ExportStage;
+  /** 0–100 */
+  progress: number;
+  outTimeMs: number;
+  /** FFmpeg 输出的实时倍率 */
+  speed?: number;
+  /** 预计剩余（ms，未知为 null） */
+  etaMs?: number | null;
+  outputPath: string;
+  sizeBytes?: number;
+  /** 输出实际时长（完成后 ffprobe 校验） */
+  durationMs?: number;
+  error?: string;
+  done?: boolean;
+  canceled?: boolean;
+}
+
+export interface ExportPrecheckInput {
+  durationMs: number;
+  presetId: ExportPresetId;
+  /** 目标文件所在目录；缺省用系统下载目录 */
+  targetDir?: string;
+  /** 时间线是否含 1080p 源（4K 放大提示） */
+  hasUpscaleSource?: boolean;
+}
+
+export interface ExportPrecheckResult extends SpaceAssessment {
+  targetDir: string;
+  fsType?: string;
+  /** 临时文件（ASS/.part）与目标同卷 */
+  sameVolume: boolean;
+  estimatedTimeMs: { minMs: number; maxMs: number } | null;
+  upscaleWarning: boolean;
+}
+
+export interface ExportStartRequest {
+  project: ProjectFile;
+  presetId: ExportPresetId;
+  burnSubtitles: boolean;
+  outputPath: string;
+}
+
+export interface ExportStartResult {
+  jobId: string;
+  outputPath: string;
+}
+
 /** preload 暴露给渲染进程的 API */
 export interface QingJianApi {
   getAppInfo(): Promise<AppInfo>;
@@ -189,6 +251,19 @@ export interface QingJianApi {
   onPreviewEvent(callback: (event: PreviewProgressEvent) => void): () => void;
   /** 取指定源时间的首帧 poster（长 GOP seek 占位） */
   getPoster(request: PosterRequest): Promise<PosterResult>;
+  /** 导出前空间/文件系统预检 */
+  precheckExport(input: ExportPrecheckInput): Promise<ExportPrecheckResult>;
+  /** 选择导出目标文件（系统保存对话框） */
+  chooseExportTarget(input: { defaultName: string }): Promise<{ canceled: boolean; path?: string }>;
+  /** 开始导出（单次 filter_complex 直写 .part） */
+  startExport(request: ExportStartRequest): Promise<ExportStartResult>;
+  cancelExport(jobId: string): Promise<void>;
+  /** 在系统文件管理器中显示成片 */
+  revealExport(path: string): Promise<void>;
+  /** 订阅导出进度事件，返回取消订阅函数 */
+  onExportEvent(callback: (event: ExportProgressEvent) => void): () => void;
+  /** SRT 保存对话框（UTF-8） */
+  saveSrt(content: string, defaultName: string): Promise<{ saved: boolean; path?: string }>;
 }
 
 /** app-media:// 自定义协议名 */

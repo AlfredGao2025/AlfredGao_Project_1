@@ -1,6 +1,6 @@
 import { contextBridge, ipcRenderer, type IpcRendererEvent } from 'electron';
 import { IPC_CHANNELS, toAppMediaUrl } from '../../shared/ipc';
-import type { AppInfo, PreviewProgressEvent, QingJianApi } from '../../shared/ipc';
+import type { AppInfo, ExportProgressEvent, PreviewProgressEvent, QingJianApi } from '../../shared/ipc';
 
 /**
  * preload：通过 contextBridge 暴露最小 API（contextIsolation: true，无 Node 直通）。
@@ -28,6 +28,17 @@ const api: QingJianApi = {
     return () => ipcRenderer.removeListener(IPC_CHANNELS.previewEvent, listener);
   },
   getPoster: (request) => ipcRenderer.invoke(IPC_CHANNELS.mediaPoster, request),
+  precheckExport: (input) => ipcRenderer.invoke(IPC_CHANNELS.exportPrecheck, input),
+  chooseExportTarget: (input) => ipcRenderer.invoke(IPC_CHANNELS.exportChooseTarget, input),
+  startExport: (request) => ipcRenderer.invoke(IPC_CHANNELS.exportStart, request),
+  cancelExport: (jobId) => ipcRenderer.invoke(IPC_CHANNELS.exportCancel, jobId),
+  revealExport: (path) => ipcRenderer.invoke(IPC_CHANNELS.exportReveal, path),
+  onExportEvent: (callback) => {
+    const listener = (_event: IpcRendererEvent, payload: ExportProgressEvent) => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.exportEvent, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.exportEvent, listener);
+  },
+  saveSrt: (content, defaultName) => ipcRenderer.invoke(IPC_CHANNELS.srtSave, content, defaultName),
 };
 
 contextBridge.exposeInMainWorld('qingjian', api);

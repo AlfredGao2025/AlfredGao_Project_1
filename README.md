@@ -2,7 +2,7 @@
 
 个人自用、本地优先的桌面视频剪辑工具。目标能力对齐剪映类工具的常用路径：导入素材 → 单轨时间线剪辑 → 预览 → 字幕 → 导出成片，智能字幕完全在本地完成（本地 ASR + 本地翻译，无云端 API / API Key / 上传）。
 
-**当前仓库状态：M1 基础剪辑（含 MED-08 预览副本与长 GOP poster）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 自动保存/备份」主链路，H.265 4K 源使用 1080p H.264 预览副本播放；手动字幕、导出、本地 ASR/翻译分别在 M2–M4 接入。
+**当前仓库状态：M2 字幕与导出（含 M1 预览副本与长 GOP poster）**。已打通「导入素材 → 单轨时间线剪辑 → 固定 1080p 画布预览 → 手动字幕/样式/SRT → 1080p 或 4K30 烧录导出」主链路；H.265 4K 源使用 1080p H.264 预览副本播放。本地 ASR/翻译在 M3–M4 接入。
 
 ## 目录
 
@@ -29,11 +29,11 @@
 | 进程模型 | Main + Renderer，preload 通过 `contextBridge` 暴露白名单 API | 评审 §3.1（个人单轨场景不需要独立 Media Utility 进程） |
 | 媒体处理 | FFmpeg / ffprobe 由主进程 `child_process.spawn` 启动，**不随仓库提供二进制** | 评审 §3.2；M1 接入 |
 | 预览 | HTML5 `<video>` / `<audio>` + DOM 字幕，双 video 预加载切换 | 评审 §3.4；M1 接入 |
-| 导出 | FFmpeg 单次 `filter_complex` 直写 `.part` + 原子重命名 | 评审 §3.5；M2 接入 |
+| 导出 | FFmpeg 单次 `filter_complex` 直写 `.part` + 原子重命名 | 评审 §3.5；M2 已接入 |
 | 数据 | 单 JSON `.qjproj`（UTF-8 + `schemaVersion`），整数毫秒 + 1/30s 帧对齐 | 评审 §3.3；02 §1 |
 | 构建 | Vite（渲染进程）+ tsc（主进程）+ esbuild（preload 打包为单文件） | 本骨架落地方式；`sandbox: true` 下 preload 不能 `require` 外部模块，故打包 |
 | 打包 | electron-builder，本机可用即可，不做签名 / 公证 / 自动更新 | 02 §2 M5；06「运行方式」 |
-| 测试 | Vitest（shared 层纯函数：时间对齐、项目时长、时间线编辑、媒体兼容性） | 本骨架落地方式 |
+| 测试 | Vitest（shared 层纯函数：时间对齐、项目时长、时间线编辑、媒体兼容性、字幕/SRT/ASS/导出预检） | 本骨架落地方式 |
 
 ## 目录结构
 
@@ -45,6 +45,7 @@
 │   │   ├── ipc.ts            # typed IPC：项目读写、素材导入/定位、缺失检查、副本与 poster
 │   │   ├── media.ts          # ffprobe 探测、缩略图/波形图、长 GOP 首帧 poster
 │   │   ├── preview-copies.ts # H.265 4K → 1080p H.264 预览副本：生成/进度/取消/删除/重建/清理
+│   │   ├── export.ts         # 导出管线：预检、ASS、单次 filter_complex、.part 原子替换、取消/残留清理
 │   │   ├── projects.ts       # .qjproj 保存（原子写）、1 个备份、列表与删除
 │   │   └── app-media.ts      # app-media:// 协议（HTTP 206 Range，替代 file://）
 │   └── preload/
@@ -55,17 +56,21 @@
 │   ├── project.ts            # 创建空项目、时长计算、上限判定
 │   ├── timeline.ts           # 时间线编辑：入轨/波纹裁剪/分割/波纹删除/重排/音量
 │   ├── media.ts              # 4K/编码/位深/HDR 兼容判定与 10GB 时长估算
+│   ├── subtitles.ts          # 手动字幕 CRUD、0.1s 微调、合并/拆分、项目级样式
+│   ├── srt.ts                # SRT 生成（UTF-8、按开始时间、不写样式）
+│   ├── ass.ts                # ASS 生成（1080p 1× / 4K 2×、颜色/描边/位置/背景条）
+│   ├── export.ts             # 导出规格、空间预检、4K 耗时与放大提示
 │   ├── time.ts               # 毫秒 ↔ 帧对齐、时间码、时长格式
-│   └── ipc.ts                # IPC 通道、AppInfo、项目与素材结果类型、app-media 地址
+│   └── ipc.ts                # IPC 通道、AppInfo、项目/素材/导出结果类型、app-media 地址
 ├── src/                      # 渲染进程（React）
 │   ├── main.tsx              # React 入口
 │   ├── App.tsx               # HashRouter + 四个页面
 │   ├── components/           # AppShell / ErrorBoundary / Toast / ConfirmDialog
-│   ├── editor/               # 编辑器：状态与自动保存、素材库、预览、检查器、时间线
+│   ├── editor/               # 编辑器：状态与自动保存、素材库、字幕面板/样式/SRT、预览、检查器、时间线
 │   ├── lib/api.ts            # 桌面桥接访问入口（浏览器预览时降级）
 │   ├── pages/                # 首页（项目列表）/ 编辑器 / 导出 / 设置
 │   └── styles/global.css     # 深色工作台样式（无 UI 框架）
-├── tests/                    # Vitest：时间对齐、项目时长/上限、编辑操作、媒体兼容性
+├── tests/                    # Vitest：时间对齐、项目时长/上限、编辑操作、媒体兼容性、M2 字幕/SRT/ASS/导出预检
 ├── index.html                # 渲染进程 HTML 入口
 ├── vite.config.ts            # 渲染进程构建配置（base: './' 以适配 file://）
 ├── vitest.config.ts          # 单元测试配置
@@ -82,7 +87,7 @@
 - Node.js **≥ 20.19.0**（Vite 7 要求；本地验证使用 Node 22.23.4）
 - npm ≥ 10（仓库使用 `package-lock.json` 锁定依赖）
 - 开发与运行：Windows 10+ / macOS 12+ / 常见 Linux 桌面
-- 不需要 GPU；**M1 需要本机可用的 FFmpeg / ffprobe**（不随仓库提供二进制）
+- 不需要 GPU；**导入素材与导出需要本机可用的 FFmpeg / ffprobe**（不随仓库提供二进制）
 - 中国大陆网络下载 Electron 二进制较慢时，可设置镜像后重装依赖：
 
 ```bash
@@ -141,7 +146,7 @@ npm run test
 
 ## 当前已实现 / 未实现
 
-已实现（M1 第一批，MED-01/02/07、MED-06 基础、TL-02、PRV-01、AUD-01、DATA-02）：
+已实现（M1 基础剪辑 + M2 字幕与导出）：
 
 - 项目与数据
   - 首页项目列表、新建项目、打开、删除（二次确认，不删原始素材）
@@ -167,11 +172,24 @@ npm run test
   - V1/A1 片段点击选中、左右裁剪手柄、A1 拖动移动、V1 拖拽交换顺序、工具栏前移/后移/分割/删除，快捷键 `S` / `Delete`
   - 检查器展示起止/时长/源入出点/素材余量，调整音量与淡化，V1/A1 完全遵循无空隙与不重叠规则
 - 基础能力：`app-media://` 白名单在导入/打开项目时登记；设置页显示 ffprobe 可用性；统一 Toast、错误边界与二次确认弹窗
+- 字幕（M2 / SUB-01~06）
+  - 左侧「字幕」面板：在播放头新建 3 秒字幕（默认 1 帧最短、与现有字幕重叠时自动顺延到空档/轨尾），按开始时间排序，点击选中并定位
+  - 检查器：文本失焦提交（空内容恢复上一个有效值）、开始/时长按 1/30s 步进、前移/后移/缩短/延长 0.1s、合并下一条、拆分、删除二次确认
+  - 合并：时间取并集，中文直接拼接、英文/数字之间补空格；拆分优先按播放头、否则按文本中点，两段均 ≥1 帧
+  - 项目级样式：字号 36–72 @1080p、文字/描边颜色、描边 0–6、底部/顶部/居中、背景条开关；预览 DOM 与导出 ASS 共用参数，4K 导出字号/描边/边距 2×
+  - SRT：UTF-8（无 BOM）、`HH:MM:SS,mmm --> HH:MM:SS,mmm`、按开始时间排序、不写样式；空项目提示无字幕
+  - ASS 默认烧录进画面，可关闭“烧录字幕”输出无字幕视频；V1 不做软字幕封装与字体导入
+- 导出（M2 / EXP-01~06、JOB-03）
+  - 1080p（默认）/ 4K30 两档，固定 16:9 / 30fps / H.264 8bit `yuv420p` + AAC 192kbps 48kHz 立体声 MP4，不提供编码器/码率/封装/帧率选项
+  - 空间预检：1080p 需 `max(20GB, 成片×1.5)`；4K 需 `max(40GB, 成片×1.3)`，不足阻止 4K 但可一键改用 1080p；FAT32 与不同卷阻止；默认不加 faststart
+  - 提示：4K 性能/内存/临时磁盘占用、预计耗时区间；时间线含 1080p 源导 4K 时提示放大画面
+  - 单次 `filter_complex` 直写 `<目标>.part`，成功后原子重命名为成片；同名文件不覆盖；失败/取消清理 `.part` 与 ASS
+  - 进度：阶段（准备/合成/封装）、`out_time` 百分比、`speed`、预计剩余、取消；完成显示大小与实际时长，可打开所在文件夹或再次导出
+  - 启动扫描 `cache/export-jobs.json` 残留并清理 `.part`/ASS，写 `cache/export-cleanup.log`，不误删项目/素材/模型
 
 未实现（按里程碑推进）：
 
 - M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理（当前为单条删除/设置页列表）
-- 手动字幕、字幕样式、SRT、ASS 烧录与 1080p/4K30 导出（M2）
 - 本地 ASR（M3）、本地翻译（M4）、打磨与验收（M5）
 - V1 明确不做：多轨/画中画、转场、变速、调色、关键帧、软字幕封装、撤销/重做、云同步/账号/API Key
 
@@ -186,6 +204,8 @@ npm run test
   - `cache/thumbs/<assetId>.jpg`、`cache/waveforms/<assetId>.png`：缩略图与波形，可清理，不影响原素材
   - `cache/previews/<assetId>.mp4` + `index.json`：H.265 4K 预览副本与清单元数据（原片路径/时长），可删除/重建
   - `cache/posters/<assetId>_<秒>.jpg`：长 GOP seek 首帧 poster（按素材最多 60 张，自动清理最旧）
+  - `cache/export-jobs.json`：导出任务 ledger（`.part`/ASS 路径），成功后删除、启动时用于清理残留；`cache/export-cleanup.log`：启动清理日志
+- 导出临时文件：ASS 写到目标目录的 `.qj-sub-<jobId>.ass`，成片先写 `<目标>.mp4.part`；成功原子重命名、失败/取消删除，避免跨卷复制与半成品。
 - 编辑规则：V1 数组顺序即时间线顺序，时长变化自动带动后续片段（无空隙）；A1 按 `startMs` 绝对定位，不重叠、不循环；所有边界按 1/30s 帧对齐。
 
 > 说明：`05-开发任务拆解.md` 的 DATA-01 仍写「90kHz tick / 30fps 帧长 3000」，而技术评审报告 §3.1/§3.3 已明确 V1 放弃 90kHz tick、改用整数毫秒。骨架按**评审报告结论**实现，建议在 ARCH-01 收敛 ADR 时同步修订 05，避免数据层两套时间基准。
@@ -197,8 +217,8 @@ npm run test
 | 项目 | 命令 | 结果 |
 | --- | --- | --- |
 | 类型检查 | `npm run typecheck` | 通过（渲染进程 + 主进程两个 tsconfig，无报错） |
-| 单元测试 | `npm run test` | 通过：4 个测试文件 / 48 个用例（时间对齐、项目时长/上限、入轨/裁剪/分割/波纹删除/重排、音量淡化夹紧、4K/10bit/HDR/60fps 兼容判定、10GB 上限与码率估算） |
-| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 20.33kB + JS 325.47kB）、`dist-electron/`（含 `preview-copies.js`） |
+| 单元测试 | `npm run test` | 通过：5 个测试文件 / 70 个用例（时间对齐、项目时长/上限、入轨/裁剪/分割/波纹删除/重排、音量淡化夹紧、4K/10bit/HDR/60fps 兼容判定、10GB 上限与码率估算，M2 字幕 CRUD/微调/合并/拆分/样式、SRT、ASS 双套比例、导出估算与空间预检） |
+| 生产构建 | `npm run build` | 通过：`dist/`（index.html + CSS 24.89kB + JS 350.67kB）、`dist-electron/`（含 `export.js` 与打包后的 preload） |
 | ffprobe / 缩略图 / 波形 | Electron 主进程自测脚本 | 通过：12s H.264 视频探测为 1280×720/30fps/8bit/7.5Mbps；生成 10.5KB 缩略图与波形图；MP3 探测为 8.0s |
 | 项目保存 / 备份 / 列表 | Electron 主进程自测脚本 | 通过：首次保存无备份，第二次保存生成 `.bak`；列表可读；读取正常 |
 | 批量导入与拒绝分支 | Electron 主进程自测脚本 | 通过：合法视频/音频导入并生成缩略图/波形；损坏 MP4 提示“无法解析媒体信息”；11GB 稀疏文件提示“单个文件不能超过 10GB” |
@@ -208,9 +228,16 @@ npm run test
 | 10bit 实文件拒绝 | Electron 主进程自测脚本 | 通过：4K H.265 10bit 文件被拒绝导入并提示转 SDR 8bit，未进入素材库 |
 | 4K H.265 原片可解码性 | Electron 帧率测试 | Chromium 报 `MEDIA_ERR_SRC_NOT_SUPPORTED`（code 4），证实必须使用预览副本 |
 | 桌面启动（构建产物） | `npx electron .` | 通过：Electron 38.8.6 / Chromium 140 启动，四个页面均可切换 |
-| 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页 |
+| M2 字幕界面（CDP 驱动） | Electron + 远程调试 | 通过：新建字幕与现有 0.5–2.5s 字幕重叠时顺延到 2.5–5.5s；文本失焦提交；后移/延长 0.1s 后为 2.6s + 3.1s；样式改 64px/金色/顶部/关闭背景条，预览叠加 `font-size 21.4px`（按画布宽度换算）且位置/颜色正确；合并后文本“初始字幕新建字幕已编辑”；按播放头 1.2s 拆分为 0.5–1.2s / 1.2–5.7s；SRT 预览时间与文本正确；空文本失焦恢复；删除确认后字幕数 2→1；无 console 异常 |
+| M2 SRT 导出 | Electron 保存对话框 | 通过：保存为 UTF-8 无 BOM、LF 换行，内容 `00:00:00,500 --> 00:00:01,200` 等，按开始时间排序，不含样式 |
+| M2 1080p 导出（界面） | Electron + 原生保存对话框 | 通过：预检显示预计成片 8.0MB / 所需 20.0GB / 可用空间；保存后进度 8% 显示 `1.27×` 与预计剩余；完成大小 8.5MB、实际时长 00:00:08:00；`ffprobe` 为 1920×1080 H.264 `yuv420p` + AAC 48kHz 立体声，时长 8.000s（与时间线误差 0 帧）；`moov` 位于文件尾部（未加 faststart）；无 console 异常 |
+| M2 烧录一致性 | 抽帧 + SSIM | 通过：烧录帧在顶部按项目样式显示金色描边字幕，4K 帧同位置且字号 2×；同一时刻未烧录版本 SSIM All=0.991774（自比 1.000000），确认字幕已写入画面；关闭烧录后画面无字幕 |
+| M2 4K30 导出 | Electron IPC 管线 | 通过：3840×2160 H.264 + AAC，时长 8.000s，31.0MB；字幕按 2× 比例烧录 |
+| M2 取消与清理 | Electron IPC 管线 | 通过：4K 导出进行中取消 → 收到 `canceled:true`，无 `.part`、无 `.qj-sub-*.ass`、无半成品；同名成片再次导出被拒绝（“目标文件已存在”） |
+| M2 启动残留清理（JOB-03） | 重启 Electron | 通过：伪造成片 `.part` 与 ASS + ledger 后重启，启动即删除两个残留、ledger 清空，并写入 `cache/export-cleanup.log` |
+| 打包（Linux dir） | `npx electron-builder --dir` | 通过：`release/linux-unpacked/`（约 297MB），打包后的应用可启动并正常显示首页（M1 验证，M2 未重新打包） |
 
-截图见 `screenshots/`（未纳入版本库）：`m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`。
+截图见 `screenshots/`（未纳入版本库）：M1 截图 `m1-home.png`、`m1-editor.png`、`m1-delete-confirm.png`、`m1-preview-copy.png`；M2 截图 `m2-editor-subtitles.png`、`m2-subtitle-created.png`、`m2-subtitle-style.png`、`m2-subtitle-merged-split.png`、`m2-srt-dialog.png`、`m2-export-precheck.png`、`m2-export-progress.png`、`m2-export-done.png`、`m2-export-frame-1s.png`、`m2-export-4k-frame-1s.png`。
 
 > 环境说明：本机无桌面会话，使用 Xvfb 虚拟显示 + `--no-sandbox` 启动 Electron 进行验证；Electron 二进制通过 `ELECTRON_MIRROR` 镜像下载（默认源在本网络下超时）。
 
@@ -270,14 +297,17 @@ git push -u origin main
 
 ## 已知限制
 
-- 手动字幕、导出、本地 ASR/翻译尚未接入（M2–M4）。
+- 导出同一时间只允许 1 个任务；离开导出页后任务仍会继续，但页面不再显示该任务进度，也无法从界面取消（需等待完成或退出应用）。
+- 导出为每个 V1/A1 片段单独添加 `-i` 输入；片段很多的长项目会增加 FFmpeg 启动参数长度与打开开销，尚未合并复用输入流。
+- ASS 字体固定 `Noto Sans SC`，未做字体导入/打包；系统缺少该字体时由 fontconfig 回退，个别平台字形可能不同。
+- 空间预检按文档使用固定 20GB（1080p）/40GB（4K）下限，小项目也会被要求较高可用空间；跨平台 FAT32 检测目前仅在 Linux 通过 `df -T` 实现，Windows/macOS 依赖同卷与写失败兜底。
+- 字幕为单轨 S1、项目级样式，不支持逐条样式、字体、动画、软字幕封装；V1 明确不做。
 - 预览副本生成速度依赖 CPU 与源时长（本机 8s 4K H.265 约 4.9s）；长素材首次导入需等待后台生成完成才能预览该素材。
 - 预览副本只生成视频轨（音频保留 AAC 128k）；极端多音轨/多视频轨素材不在 V1 范围。
 - 长 GOP seek 的 poster 是 480px 占位图，seek 完成前画面精度低于最终解码帧；超过 3s 的极端素材仍可能体感等待。
 - 设置页可逐条删除/重建副本，暂无按大小上限自动清理与容量统计。
 - 音频波形为 `showwavespic` 渲染的静态图（仅解码前 5 分钟），不是可交互 peaks。
-- 预览中片段音量 >100% 只能按 100% 播放（HTMLMediaElement 上限），导出会按实际增益映射（M2 实现）。
-- 项目重命名、字幕轨编辑、撤销/重做均未提供（撤销为 V1 明确不做）。
+- 预览中片段音量 >100% 只能按 100% 播放（HTMLMediaElement 上限），导出按实际增益映射。
+- 项目重命名、撤销/重做未提供（撤销为 V1 明确不做）。
 - 仅验证了 Linux 上的运行与 `dir` 级打包；Windows NSIS / macOS DMG 需在对应平台执行 `npm run dist`（未做签名/公证）。
 - 未接入 whisper.cpp / marian 二进制与本地模型。
-- 无撤销/重做（V1 决策：自动保存 + 1 个备份 + 删除确认，V1.1 改进）。

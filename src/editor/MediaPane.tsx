@@ -69,7 +69,7 @@ export default function MediaPane({
   }, [assets, filter, keyword]);
 
   return (
-    <aside className="pane media-pane">
+    <div className="media-pane-content">
       <div className="pane-head">
         <h2 className="pane-title">素材库</h2>
         <span className="muted small">{assets.length} 个</span>
@@ -187,6 +187,6 @@ export default function MediaPane({
         {estimatedMinutes !== null ? <p>当前最高码率素材对应 10GB 上限约 {estimatedMinutes} 分钟。</p> : null}
         <p className="muted small">长项目（&gt;{formatDuration(LIMITS.longProjectHintMs)}）导出与智能字幕处理时间随时长增长。</p>
       </div>
-    </aside>
+    </div>
   );
 }

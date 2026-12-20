@@ -13,23 +13,43 @@ import {
   trimAudioClip,
   trimVideoClip,
   updateClipAudio,
-  type Selection,
 } from '@shared/timeline';
+import {
+  createSubtitle,
+  deleteSubtitle,
+  mergeSubtitleWithNext,
+  nudgeSubtitle,
+  setSubtitleTiming,
+  sortedSubtitles,
+  splitSubtitle,
+  updateSubtitleStyle,
+  updateSubtitleText,
+} from '@shared/subtitles';
+import { toSrt } from '@shared/srt';
 import { formatDuration, msToTimecode } from '@shared/time';
-import type { MediaAsset } from '@shared/types';
+import type { MediaAsset, SubtitleStyle } from '@shared/types';
 import ConfirmDialog from '../components/ConfirmDialog';
+import { useToast } from '../components/Toast';
+import { getQingJianApi } from '../lib/api';
 import MediaPane from '../editor/MediaPane';
 import PreviewPane from '../editor/PreviewPane';
 import InspectorPane from '../editor/InspectorPane';
 import Timeline from '../editor/Timeline';
+import SubtitlePane from '../editor/SubtitlePane';
+import SubtitleStyleDialog from '../editor/SubtitleStyleDialog';
+import SrtDialog from '../editor/SrtDialog';
+import type { EditorSelection } from '../editor/selection';
 import { usePreviewCopies } from '../editor/usePreviewCopies';
 import { saveStateText, useEditorProject } from '../editor/useEditorProject';
 
-/** 编辑器（M1）：素材库 + 固定 1080p 预览 + 检查器 + V1/A1/S1 时间线 */
+type LeftTab = 'media' | 'subtitle';
+
+/** 编辑器（M2）：素材/字幕面板 + 固定 1080p 预览 + 检查器 + V1/S1/A1 时间线 */
 export default function EditorPage() {
   const [searchParams] = useSearchParams();
   const projectId = searchParams.get('project');
   const editor = useEditorProject(projectId);
+  const { showToast } = useToast();
   const {
     project,
     loading,
@@ -46,9 +66,12 @@ export default function EditorPage() {
   } = editor;
 
   const [playheadMs, setPlayheadMs] = useState(0);
-  const [selection, setSelection] = useState<Selection | null>(null);
-  const [pendingDelete, setPendingDelete] = useState<Selection | null>(null);
+  const [selection, setSelection] = useState<EditorSelection | null>(null);
+  const [pendingDelete, setPendingDelete] = useState<EditorSelection | null>(null);
   const [pendingRemoveAsset, setPendingRemoveAsset] = useState<MediaAsset | null>(null);
+  const [leftTab, setLeftTab] = useState<LeftTab>('media');
+  const [styleOpen, setStyleOpen] = useState(false);
+  const [srtContent, setSrtContent] = useState<string | null>(null);
   const previewCopies = usePreviewCopies(project);
 
   // 切换项目时重置播放头与选中
@@ -81,7 +104,7 @@ export default function EditorPage() {
       const result = applyEdit((current) => appendAssetToTimeline(current, asset, playheadMs));
       if (!result || !result.ok) return;
       const next = result.project;
-      const timelineSelection: Selection | null =
+      const timelineSelection: EditorSelection | null =
         asset.kind === 'video'
           ? next.videoClips.length > 0
             ? { kind: 'video', id: next.videoClips[next.videoClips.length - 1].id }
@@ -105,7 +128,12 @@ export default function EditorPage() {
   );
 
   const handleSplit = useCallback(() => {
-    applyEdit((current) => splitClipsAt(current, playheadMs, selection));
+    if (selection?.kind === 'subtitle') {
+      applyEdit((current) => splitSubtitle(current, selection.id, playheadMs));
+      return;
+    }
+    const clipSelection = selection?.kind === 'video' || selection?.kind === 'audio' ? selection : null;
+    applyEdit((current) => splitClipsAt(current, playheadMs, clipSelection));
   }, [applyEdit, playheadMs, selection]);
 
   const handleMoveVideo = useCallback(
@@ -126,14 +154,101 @@ export default function EditorPage() {
 
   const handleUpdateAudio = useCallback(
     (patch: { volume?: number; fadeInMs?: number; fadeOutMs?: number }) => {
-      if (!selection) return;
+      if (!selection || selection.kind === 'subtitle') return;
       applyEdit((current) => updateClipAudio(current, selection, patch));
     },
     [applyEdit, selection],
   );
 
+  // ---- 字幕（M2 / SUB-01~03）----
+  const handleCreateSubtitle = useCallback(() => {
+    const createdIds: string[] = [];
+    applyEdit((current) => {
+      const next = createSubtitle(current, playheadMs);
+      if (next.ok) {
+        const before = new Set(current.subtitles.map((item) => item.id));
+        const created = next.project.subtitles.find((item) => !before.has(item.id));
+        if (created) createdIds.push(created.id);
+      }
+      return next;
+    });
+    if (createdIds.length > 0) setSelection({ kind: 'subtitle', id: createdIds[0] });
+  }, [applyEdit, playheadMs]);
+
+  const handleSubtitleText = useCallback(
+    (text: string) => {
+      if (selection?.kind !== 'subtitle') return;
+      applyEdit((current) => updateSubtitleText(current, selection.id, text));
+    },
+    [applyEdit, selection],
+  );
+
+  const handleSubtitleTiming = useCallback(
+    (patch: { startMs?: number; durationMs?: number }) => {
+      if (selection?.kind !== 'subtitle') return;
+      applyEdit((current) => setSubtitleTiming(current, selection.id, patch));
+    },
+    [applyEdit, selection],
+  );
+
+  const handleNudgeSubtitle = useCallback(
+    (action: 'left' | 'right' | 'shorter' | 'longer') => {
+      if (selection?.kind !== 'subtitle') return;
+      applyEdit((current) => nudgeSubtitle(current, selection.id, action));
+    },
+    [applyEdit, selection],
+  );
+
+  const handleMergeSubtitle = useCallback(() => {
+    if (selection?.kind !== 'subtitle') return;
+    applyEdit((current) => mergeSubtitleWithNext(current, selection.id));
+  }, [applyEdit, selection]);
+
+  const handleSaveStyle = useCallback(
+    (style: SubtitleStyle) => {
+      applyEdit((current) => updateSubtitleStyle(current, style));
+      setStyleOpen(false);
+    },
+    [applyEdit],
+  );
+
+  /** 生成 SRT 文本并预览；保存走主进程 UTF-8 写入 */
+  const handleOpenSrt = useCallback(() => {
+    if (!project) return;
+    const entries = sortedSubtitles(project);
+    if (entries.length === 0) {
+      showToast('当前项目没有字幕，无法导出 SRT');
+      return;
+    }
+    setSrtContent(toSrt(entries));
+  }, [project, showToast]);
+
+  const handleSaveSrt = useCallback(async () => {
+    if (!project || srtContent === null) return;
+    const api = getQingJianApi();
+    if (!api) {
+      showToast('SRT 导出需要在桌面端运行');
+      return;
+    }
+    try {
+      const result = await api.saveSrt(srtContent, `${project.name || '字幕'}.srt`);
+      if (result.saved) {
+        showToast('SRT 已保存（UTF-8，不含样式）', 'success');
+        setSrtContent(null);
+      }
+    } catch (error: unknown) {
+      showToast(`SRT 保存失败：${String(error)}`);
+    }
+  }, [project, srtContent, showToast]);
+
   const confirmDelete = useCallback(() => {
     if (!pendingDelete) return;
+    if (pendingDelete.kind === 'subtitle') {
+      const result = applyEdit((current) => deleteSubtitle(current, pendingDelete.id));
+      if (result?.ok) setSelection(null);
+      setPendingDelete(null);
+      return;
+    }
     const result = applyEdit((current) => rippleDeleteClip(current, pendingDelete));
     if (result?.ok) setSelection(null);
     setPendingDelete(null);
@@ -196,7 +311,7 @@ export default function EditorPage() {
       <div className="editor-toolbar">
         <div className="editor-title">
           <strong>{project.name}</strong>
-          <span className="badge">M1 基础剪辑</span>
+          <span className="badge">M2 字幕与导出</span>
           {longProject ? <span className="badge badge-warm">长项目</span> : null}
           {missingCount > 0 ? <span className="badge badge-danger">{missingCount} 个素材缺失</span> : null}
         </div>
@@ -213,24 +328,65 @@ export default function EditorPage() {
           <button type="button" className="button button-small" onClick={() => void handleImport()}>
             导入素材
           </button>
+          <Link className="button button-small button-primary" to={`/export?project=${project.id}`}>
+            导出
+          </Link>
         </div>
       </div>
 
       <div className="editor-body">
-        <MediaPane
-          assets={project.media}
-          thumbnails={thumbnails}
-          waveforms={waveforms}
-          missingAssetIds={missingAssetIds}
-          previewStatuses={previewCopies.statuses}
-          onImport={() => void handleImport()}
-          onAdd={addAsset}
-          onRelocate={(assetId) => void relocateAsset(assetId)}
-          onRemove={(asset) => setPendingRemoveAsset(asset)}
-          onGeneratePreview={(asset) => void previewCopies.generate(asset)}
-          onCancelPreview={(assetId) => void previewCopies.cancel(assetId)}
-          onDeletePreview={(assetId) => void previewCopies.remove(assetId)}
-        />
+        <aside className="pane media-pane editor-left-pane">
+          <div className="pane-tabs" role="tablist" aria-label="左侧面板">
+            <button
+              type="button"
+              role="tab"
+              aria-selected={leftTab === 'media'}
+              className={leftTab === 'media' ? 'pane-tab is-active' : 'pane-tab'}
+              onClick={() => setLeftTab('media')}
+            >
+              素材库
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={leftTab === 'subtitle'}
+              className={leftTab === 'subtitle' ? 'pane-tab is-active' : 'pane-tab'}
+              onClick={() => setLeftTab('subtitle')}
+            >
+              字幕
+              <span className="pane-tab-count">{project.subtitles.length}</span>
+            </button>
+          </div>
+          <div className="pane-tab-body">
+            {leftTab === 'media' ? (
+              <MediaPane
+                assets={project.media}
+                thumbnails={thumbnails}
+                waveforms={waveforms}
+                missingAssetIds={missingAssetIds}
+                previewStatuses={previewCopies.statuses}
+                onImport={() => void handleImport()}
+                onAdd={addAsset}
+                onRelocate={(assetId) => void relocateAsset(assetId)}
+                onRemove={(asset) => setPendingRemoveAsset(asset)}
+                onGeneratePreview={(asset) => void previewCopies.generate(asset)}
+                onCancelPreview={(assetId) => void previewCopies.cancel(assetId)}
+                onDeletePreview={(assetId) => void previewCopies.remove(assetId)}
+              />
+            ) : (
+              <SubtitlePane
+                project={project}
+                playheadMs={playheadMs}
+                selection={selection}
+                onCreate={handleCreateSubtitle}
+                onSelect={setSelection}
+                onSeek={seek}
+                onOpenStyle={() => setStyleOpen(true)}
+                onExportSrt={handleOpenSrt}
+              />
+            )}
+          </div>
+        </aside>
 
         <PreviewPane
           project={project}
@@ -258,6 +414,11 @@ export default function EditorPage() {
           onSplit={handleSplit}
           onDelete={() => selection && setPendingDelete(selection)}
           onRelocate={(assetId) => void relocateAsset(assetId)}
+          onSubtitleText={handleSubtitleText}
+          onSubtitleTiming={handleSubtitleTiming}
+          onNudgeSubtitle={handleNudgeSubtitle}
+          onMergeSubtitle={handleMergeSubtitle}
+          onSplitSubtitle={handleSplit}
         />
       </div>
 
@@ -280,11 +441,13 @@ export default function EditorPage() {
 
       <ConfirmDialog
         open={pendingDelete !== null}
-        title="删除片段？"
+        title={pendingDelete?.kind === 'subtitle' ? '删除字幕？' : '删除片段？'}
         description={
           pendingDelete?.kind === 'video'
             ? '删除后 V1 后续片段会整体前移，保持无空隙。'
-            : '删除后 A1 同轨后续片段会前移该片段时长。'
+            : pendingDelete?.kind === 'audio'
+              ? '删除后 A1 同轨后续片段会前移该片段时长。'
+              : '字幕将直接删除，不产生波纹，不影响视频与音频轨道。'
         }
         hint="V1 不提供撤销/重做，请确认后再删除。"
         onCancel={() => setPendingDelete(null)}
@@ -307,6 +470,23 @@ export default function EditorPage() {
         confirmText="确认移除"
         onCancel={() => setPendingRemoveAsset(null)}
         onConfirm={confirmRemoveAsset}
+      />
+
+      <SubtitleStyleDialog
+        open={styleOpen}
+        style={project.subtitleStyle}
+        previewText={
+          sortedSubtitles(project)[0]?.text ?? '字幕预览效果'
+        }
+        onSave={handleSaveStyle}
+        onClose={() => setStyleOpen(false)}
+      />
+
+      <SrtDialog
+        open={srtContent !== null}
+        content={srtContent ?? ''}
+        onDownload={() => void handleSaveSrt()}
+        onClose={() => setSrtContent(null)}
       />
     </div>
   );

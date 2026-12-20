@@ -3,6 +3,7 @@ import { app, BrowserWindow, shell } from 'electron';
 import { APP_NAME } from '../../shared/constants';
 import { handleAppMediaProtocol, registerAppMediaSchemePrivilege } from './app-media';
 import { registerIpcHandlers } from './ipc';
+import { cancelAllExports } from './export';
 import { cancelAllPreviews } from './preview-copies';
 
 /**
@@ -83,6 +84,7 @@ if (!hasSingleInstanceLock) {
   // 退出前终止后台预览副本生成，避免留下 .part
   app.on('before-quit', () => {
     cancelAllPreviews();
+    cancelAllExports();
   });
 
   app.on('window-all-closed', () => {

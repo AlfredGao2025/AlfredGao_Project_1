@@ -3,6 +3,7 @@ import { useToast } from '../components/Toast';
 import { getQingJianApi } from '../lib/api';
 import { projectDurationMs } from '@shared/project';
 import { findAudioClipAt, findVideoClipAt, videoClipSpans } from '@shared/timeline';
+import { subtitleAt } from '@shared/subtitles';
 import { frameToMs, msToTimecode } from '@shared/time';
 import type { AudioClip, MediaAsset, ProjectFile, VideoClip } from '@shared/types';
 import type { PreviewCopyStatus } from '@shared/ipc';
@@ -42,7 +43,7 @@ function fadeGain(clip: PlayableClip, localMs: number): number {
  *
  * - 固定 1080p 画布（不提供原始分辨率切换），视频通过 app-media:// 读取。
  * - 播放/暂停、逐帧、拖动定位；seek 去抖 140ms + “定位中”提示。
- * - 4K 源按 1080p 降采样展示；H.265 4K 源的预览副本在 M1 后续接入（当前直接读原片）。
+ * - 4K 源按 1080p 降采样展示；H.265 4K 源只播放 1080p H.264 预览副本。
  * - A1 与 V1 原声最多 2 路同时播放，音量与淡入淡出按片段参数应用。
  */
 export default function PreviewPane({
@@ -78,6 +79,8 @@ export default function PreviewPane({
   const videoSpans = useMemo(() => videoClipSpans(project), [project]);
   const videoSpan = useMemo(() => findVideoClipAt(project, playheadMs), [project, playheadMs]);
   const audioSpan = useMemo(() => findAudioClipAt(project, playheadMs), [project, playheadMs]);
+  // 播放头所在字幕（S1 不重叠，至多一条）；预览与 ASS 共用项目级样式参数
+  const activeSubtitle = useMemo(() => subtitleAt(project, playheadMs), [project, playheadMs]);
 
   const videoAsset = videoSpan ? project.media.find((asset) => asset.id === videoSpan.clip.assetId) : undefined;
   const audioAsset = audioSpan ? project.media.find((asset) => asset.id === audioSpan.clip.assetId) : undefined;
@@ -352,6 +355,26 @@ export default function PreviewPane({
           )}
 
           {posterSrc && seeking ? <img className="preview-poster" src={posterSrc} alt="" /> : null}
+
+          {activeSubtitle ? (
+            <div className={`preview-subtitle is-${project.subtitleStyle.position}`} aria-hidden="true">
+              <span
+                className={
+                  project.subtitleStyle.backgroundBar ? 'preview-subtitle-text has-bg' : 'preview-subtitle-text'
+                }
+                style={{
+                  // 以 1920 宽画布为基准换算成容器宽度单位，任意预览尺寸下比例一致
+                  fontSize: `${(project.subtitleStyle.fontSize / 1920) * 100}cqw`,
+                  color: project.subtitleStyle.color,
+                  WebkitTextStrokeWidth: `${(project.subtitleStyle.outlineWidth / 1920) * 100}cqw`,
+                  WebkitTextStrokeColor: project.subtitleStyle.outlineColor,
+                }}
+              >
+                {activeSubtitle.text}
+              </span>
+            </div>
+          ) : null}
+
           {renderCopyGate()}
           {previewLabel ? <span className="preview-label">{previewLabel}</span> : null}
           {seeking ? <span className="preview-seek">定位中…</span> : null}

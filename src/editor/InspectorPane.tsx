@@ -1,10 +1,12 @@
+import { useEffect, useState } from 'react';
 import { AUDIO, CANVAS, LIMITS } from '@shared/constants';
 import { projectDurationMs } from '@shared/project';
-import { audioClipSpans, videoClipSpans, MIN_CLIP_MS, type ClipSpan, type Selection } from '@shared/timeline';
+import { audioClipSpans, videoClipSpans, MIN_CLIP_MS, type ClipSpan } from '@shared/timeline';
 import { formatDuration, msToTimecode } from '@shared/time';
 import type { MediaAsset, ProjectFile } from '@shared/types';
 import type { PreviewCopyStatus } from '@shared/ipc';
 import PreviewCopyRow from './PreviewCopyRow';
+import type { EditorSelection } from './selection';
 
 /** 片段在时间线上的起止展示 */
 function clipDurationLabel(span: ClipSpan<unknown>): string {
@@ -13,7 +15,7 @@ function clipDurationLabel(span: ClipSpan<unknown>): string {
 
 interface InspectorPaneProps {
   project: ProjectFile;
-  selection: Selection | null;
+  selection: EditorSelection | null;
   missingAssetIds: string[];
   previewStatuses: Record<string, PreviewCopyStatus>;
   onUpdateAudio: (patch: { volume?: number; fadeInMs?: number; fadeOutMs?: number }) => void;
@@ -25,6 +27,11 @@ interface InspectorPaneProps {
   onSplit: () => void;
   onDelete: () => void;
   onRelocate: (assetId: string) => void;
+  onSubtitleText: (text: string) => void;
+  onSubtitleTiming: (patch: { startMs?: number; durationMs?: number }) => void;
+  onNudgeSubtitle: (action: 'left' | 'right' | 'shorter' | 'longer') => void;
+  onMergeSubtitle: () => void;
+  onSplitSubtitle: () => void;
 }
 
 /** 检查器（03 §3.4）：片段属性、音量/淡入淡出（AUD-01）与编辑按钮 */
@@ -42,7 +49,131 @@ export default function InspectorPane({
   onSplit,
   onDelete,
   onRelocate,
+  onSubtitleText,
+  onSubtitleTiming,
+  onNudgeSubtitle,
+  onMergeSubtitle,
+  onSplitSubtitle,
 }: InspectorPaneProps) {
+  const subtitle =
+    selection?.kind === 'subtitle' ? project.subtitles.find((item) => item.id === selection.id) : undefined;
+  const [textDraft, setTextDraft] = useState(subtitle?.text ?? '');
+
+  useEffect(() => {
+    if (subtitle) setTextDraft(subtitle.text);
+  }, [subtitle?.id, subtitle?.text]);
+
+  if (selection?.kind === 'subtitle') {
+    if (!subtitle) {
+      return (
+        <aside className="pane inspector-pane">
+          <h2 className="pane-title">检查器</h2>
+          <p className="muted">字幕已不存在，请重新选择。</p>
+        </aside>
+      );
+    }
+    const durationSec = (subtitle.endMs - subtitle.startMs) / 1000;
+    return (
+      <aside className="pane inspector-pane">
+        <div className="pane-head">
+          <h2 className="pane-title">检查器</h2>
+          <span className="track-tag track-tag-subtitle">S1 字幕</span>
+        </div>
+
+        <div className="field">
+          <div className="field-head">
+            <label htmlFor="subtitle-text">文本</label>
+            <span className="field-value">
+              {subtitle.startMs / 1000}s – {subtitle.endMs / 1000}s
+            </span>
+          </div>
+          <textarea
+            id="subtitle-text"
+            className="textarea"
+            rows={3}
+            value={textDraft}
+            onChange={(event) => setTextDraft(event.target.value)}
+            onBlur={() => {
+              if (textDraft.trim().length === 0 || textDraft === subtitle.text) {
+                setTextDraft(subtitle.text);
+                return;
+              }
+              onSubtitleText(textDraft);
+            }}
+          />
+          <p className="hint small">空内容失焦会恢复上一个有效文本。</p>
+        </div>
+
+        <div className="subtitle-time-grid">
+          <label className="field">
+            <span className="field-head">
+              <span>开始（秒）</span>
+            </span>
+            <input
+              className="input"
+              type="number"
+              min={0}
+              step={0.0333}
+              value={Number((subtitle.startMs / 1000).toFixed(2))}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (Number.isFinite(value)) onSubtitleTiming({ startMs: value * 1000 });
+              }}
+            />
+          </label>
+          <label className="field">
+            <span className="field-head">
+              <span>时长（秒）</span>
+            </span>
+            <input
+              className="input"
+              type="number"
+              min={0.033}
+              step={0.0333}
+              value={Number(durationSec.toFixed(2))}
+              onChange={(event) => {
+                const value = Number(event.target.value);
+                if (Number.isFinite(value)) onSubtitleTiming({ durationMs: value * 1000 });
+              }}
+            />
+          </label>
+        </div>
+
+        <div className="inspector-actions">
+          <button type="button" className="button button-small" onClick={() => onNudgeSubtitle('left')}>
+            前移 0.1s
+          </button>
+          <button type="button" className="button button-small" onClick={() => onNudgeSubtitle('right')}>
+            后移 0.1s
+          </button>
+          <button type="button" className="button button-small" onClick={() => onNudgeSubtitle('shorter')}>
+            缩短 0.1s
+          </button>
+          <button type="button" className="button button-small" onClick={() => onNudgeSubtitle('longer')}>
+            延长 0.1s
+          </button>
+        </div>
+
+        <div className="inspector-actions">
+          <button type="button" className="button button-small" onClick={onMergeSubtitle}>
+            合并下一条
+          </button>
+          <button type="button" className="button button-small" onClick={onSplitSubtitle}>
+            拆分
+          </button>
+          <button type="button" className="button button-small button-danger-ghost" onClick={onDelete}>
+            删除
+          </button>
+        </div>
+
+        <p className="hint small">
+          样式为项目级，请在左侧「字幕 → 样式」统一设置；拆分优先按播放头，其次按中点；合并保留原文字段。
+        </p>
+        <p className="hint small">字幕直接删除（无波纹），删除前二次确认。</p>
+      </aside>
+    );
+  }
+
   if (!selection) {
     return (
       <aside className="pane inspector-pane">
