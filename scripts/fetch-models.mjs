@@ -45,10 +45,21 @@ const MODELS = [
     fileName: 'opus-mt-int8.bin',
     sizeBytes: 79567635,
     sha256: '327584c20bb83c7e89d595bcfa30b6ef3771c10816f707e892c4bbb1f808a8fb',
-    url: null,
+    url: 'https://hf-mirror.com/gaudi/opus-mt-en-zh-ctranslate2/resolve/main/model.bin',
     urlEnv: 'QINGJIAN_OPUS_MODEL_URL',
     required: false,
     upstream: 'Helsinki-NLP/opus-mt-en-zh 的 CTranslate2 int8 转换版 model.bin（CC-BY-4.0）',
+    license: 'CC-BY-4.0',
+  },
+  {
+    id: 'opus-mt-ja-zh-int8',
+    fileName: 'opus-mt-ja-zh-int8.bin',
+    sizeBytes: 79568155,
+    sha256: '7ab464d2b671fa1f1245e5565bf1fca90bbeefdcfb8b2fc88e80839bd31f746e',
+    url: 'https://hf-mirror.com/guxiangzhuier/opus-mt-ja-zh-ct2-int8/resolve/main/model.bin',
+    urlEnv: 'QINGJIAN_OPUS_JA_MODEL_URL',
+    required: false,
+    upstream: 'Helsinki-NLP/opus-mt-ja-zh 的 CTranslate2 int8 转换版 model.bin（CC-BY-4.0）',
     license: 'CC-BY-4.0',
   },
 ];
@@ -169,14 +180,18 @@ async function main() {
   const missing = results.filter((item) => !item.ok);
   for (const { model } of missing) {
     console.log(`\n获取方式：${model.fileName} ← ${model.upstream}`);
-    if (model.id === 'opus-mt-int8') {
+    if (model.id === 'opus-mt-int8' || model.id === 'opus-mt-ja-zh-int8') {
+      const source = model.id === 'opus-mt-int8' ? 'Helsinki-NLP/opus-mt-en-zh' : 'Helsinki-NLP/opus-mt-ja-zh';
       console.log(
         [
-          '  pip install ctranslate2 transformers sentencepiece',
-          '  ct2-transformers-converter --model Helsinki-NLP/opus-mt-en-zh \\',
-          '    --output_dir opus-en-zh-ct2 --quantization int8 --force',
-          '  cp opus-en-zh-ct2/model.bin resources/models/opus-mt-int8.bin',
-          '  或设置 QINGJIAN_OPUS_MODEL_URL 指向可下载的 model.bin。',
+          '  直接下载转换版（已 UTC 校验 SHA-256）：',
+          `    curl -L ${model.url} -o resources/models/${model.fileName}`,
+          '  或自行转换：',
+          '    pip install ctranslate2 transformers sentencepiece',
+          `    ct2-transformers-converter --model ${source} \\`,
+          `      --output_dir ${model.id}-ct2 --quantization int8 --force`,
+          `    cp ${model.id}-ct2/model.bin resources/models/${model.fileName}`,
+          `  或设置 ${model.urlEnv} 指向可下载的 model.bin。`,
           '  注意：自行转换的文件 SHA-256 与本脚本记录可能不同，需要同步更新',
           '  shared/models.ts 的 BUILTIN_MODELS 与 scripts/fetch-models.mjs。',
         ].join('\n'),

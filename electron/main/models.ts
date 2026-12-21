@@ -308,7 +308,8 @@ export async function modelInfo(id: string): Promise<LocalModelInfo | null> {
     approxLabel: spec.approxLabel,
     approxBytes: spec.approxBytes,
     required: spec.required,
-    defaultSelected: spec.tier === 'small' || spec.id === 'opus-mt-int8',
+    defaultSelected:
+      spec.tier === 'small' || spec.id === 'opus-mt-int8' || spec.id === 'opus-mt-ja-zh-int8',
     state: status.state,
     sizeBytes: status.sizeBytes,
     partialBytes: status.partialBytes,

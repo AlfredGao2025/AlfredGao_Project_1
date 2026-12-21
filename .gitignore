@@ -37,4 +37,4 @@ resources/opus/python/
 screenshots/
 
 # 翻译 runner 运行时缓存（硬链接，勿入库）
-.opus-mt-int8-ct2/
+.opus-mt-*-ct2/

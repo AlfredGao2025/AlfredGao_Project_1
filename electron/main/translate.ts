@@ -28,6 +28,7 @@ import type {
 } from '../../shared/ipc';
 import { createId } from '../../shared/project';
 import { isModelReady, isOpusAvailable, modelFilePath, opusRunnerCommand } from './models';
+import { modelSpecById, opusSpecByLang } from '../../shared/models';
 import { claimTask, releaseTask } from './task-gate';
 import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
@@ -38,7 +39,7 @@ import { killProcessTree, longTaskSpawnOptions } from './process-tree';
  * - 仅翻译已有原文字幕；中→中跳过，目标语言固定中文。
  * - 每 200 行/批写 tr-job.json；失败或取消从第一个未完成批继续，已完成批不重跑。
  * - 单行失败保留原文并标记，支持完成后仅重试失败行。
- * - 真实引擎为 Opus-MT int8（QINGJIAN_OPUS_RUNNER 外部运行时 + 模型）；
+ * - 真实引擎为 Opus-MT int8：按行语言选 en→zh 或 ja→zh 模型（安装包内置 runner + 模型）；
  *   不可用时由调用方显式允许的演示引擎替代，结果明确标注“[演示]”。
  */
 
@@ -189,18 +190,23 @@ interface OpusChildHolder {
 async function runOpusTexts(input: {
   texts: string[];
   sourceLang: string;
+  /** 翻译模型 id（en→zh / ja→zh 各自一个内置模型） */
+  modelId: string;
   dir: string;
   prefix: string;
   holder: OpusChildHolder;
 }): Promise<string[]> {
   const runner = opusRunnerCommand();
-  const model = modelFilePath('opus-mt-int8');
+  const { texts, sourceLang, modelId, dir, prefix, holder } = input;
+  const model = modelFilePath(modelId);
   if (!runner) {
     throw new Error('未找到 Opus-MT 运行时（安装包内置 runner 缺失，可用 QINGJIAN_OPUS_RUNNER 指定外部 runner）');
   }
-  if (!model) throw new Error('未找到 Opus-MT int8 模型文件');
+  const spec = modelSpecById(modelId);
+  if (!model) throw new Error(`未找到翻译模型文件（${spec?.fileName ?? modelId}）`);
 
-  const { texts, sourceLang, dir, prefix, holder } = input;
+  // runner 只认 en / ja 两条语言对；auto 归到 en（内置模型按英文分行显示）
+  const pair = sourceLang === 'ja' ? 'ja' : 'en';
   const inPath = join(dir, `${prefix}-in.json`);
   const outPath = join(dir, `${prefix}-out.json`);
 
@@ -214,8 +220,7 @@ async function runOpusTexts(input: {
 
   try {
     await new Promise<void>((resolve, reject) => {
-      const args = ['--model', model, '--input', inPath, '--output', outPath, '--target', 'zh'];
-      if (sourceLang !== 'auto') args.push('--source', sourceLang);
+      const args = ['--model', model, '--input', inPath, '--output', outPath, '--target', 'zh', '--source', pair];
       const child = spawn(runner.command, [...runner.prefixArgs, ...args], longTaskSpawnOptions());
       holder.child = child;
       let stderr = '';
@@ -259,18 +264,60 @@ async function runOpusTexts(input: {
   }
 }
 
-/** 真实 Opus-MT 运行时适配：逐批翻译并保持行数对齐（需自行提供运行时，未实测） */
+/**
+ * 选择真实引擎：语言 → 模型（ja 用日→中，其余用英→中）
+ * 返回 demo 时 reason 说明缺什么，调用方在未允许演示时直接报错。
+ */
+async function resolveOpusEngine(language: string): Promise<{ engine: TranslationEngineId; reason: string }> {
+  if (!(await isOpusAvailable())) {
+    return {
+      engine: 'demo',
+      reason: '未检测到 Opus-MT 运行时（安装包内置 runner 缺失，可用 QINGJIAN_OPUS_RUNNER 指定外部 runner）',
+    };
+  }
+  const spec = opusSpecByLang(language);
+  if (!(await isModelReady(spec.id))) {
+    return { engine: 'demo', reason: `${spec.label} 模型未就绪（${spec.fileName}，请在设置 → 本地模型中下载、导入或恢复内置）` };
+  }
+  return { engine: 'opus', reason: '' };
+}
+
+/** 真实 Opus-MT 运行时适配：按行语言分组调用（一批内可能混有英/日），保持行数对齐 */
 async function runOpusBatch(
   job: ActiveTranslationJob,
   batch: TranslationBatchState,
 ): Promise<string[]> {
-  return runOpusTexts({
-    texts: job.lines.slice(batch.startLine, batch.endLine).map((line) => line.text),
-    sourceLang: job.checkpoint.language,
-    dir: jobDirOf(job.projectId),
-    prefix: `batch-${String(batch.index).padStart(4, '0')}`,
-    holder: job,
+  const slice = job.lines.slice(batch.startLine, batch.endLine);
+  const results = new Array<string>(slice.length).fill('');
+  const groups = new Map<string, number[]>();
+  slice.forEach((line, index) => {
+    const modelId = opusSpecByLang(line.lang).id;
+    const indexes = groups.get(modelId) ?? [];
+    indexes.push(index);
+    groups.set(modelId, indexes);
   });
+
+  for (const [modelId, indexes] of groups) {
+    const spec = modelSpecById(modelId);
+    const sourceLang = modelId.includes('ja') ? 'ja' : 'en';
+    if (!(await isModelReady(modelId))) {
+      throw new Error(
+        `${spec?.label ?? modelId} 模型未就绪（${spec?.fileName ?? modelId}），请在设置 → 本地模型中下载、导入或恢复内置`,
+      );
+    }
+    const outputs = await runOpusTexts({
+      texts: indexes.map((index) => slice[index].text),
+      sourceLang,
+      modelId,
+      dir: jobDirOf(job.projectId),
+      prefix: `batch-${String(batch.index).padStart(4, '0')}-${sourceLang}`,
+      holder: job,
+    });
+    indexes.forEach((index, offset) => {
+      results[index] = outputs[offset] ?? '';
+    });
+  }
+  return results;
 }
 
 // ---------- 任务主流程 ----------
@@ -417,13 +464,10 @@ export async function startTranslation(request: TranslationStartRequest): Promis
     throw new Error('当前没有需要翻译的字幕：中文字幕会跳过，请先识别或新建原文为英/日的字幕');
   }
 
-  const opusReady = (await isOpusAvailable()) && (await isModelReady('opus-mt-int8'));
-  const engine: TranslationEngineId = opusReady ? 'opus' : 'demo';
+  const opus = await resolveOpusEngine(request.language);
+  const engine: TranslationEngineId = opus.engine;
   if (engine === 'demo' && !request.allowDemo) {
-    const reason = (await isOpusAvailable())
-      ? 'Opus-MT int8 模型未就绪（请先下载或导入模型）'
-      : '未检测到 Opus-MT 运行时（可设置 QINGJIAN_OPUS_RUNNER）';
-    throw new Error(`${reason}，无法开始真实翻译；如仅验证流程，请勾选“使用演示引擎”`);
+    throw new Error(`${opus.reason}，无法开始真实翻译；如仅验证流程，请勾选“使用演示引擎”`);
   }
 
   const jobId = createId('tr');
@@ -521,13 +565,10 @@ export async function retranslateSubtitle(
   const source = resolveTranslationSource(subtitle);
   if (!source) throw new Error('该字幕没有可翻译的原文（中文字幕无需翻译，或内容为空）');
 
-  const opusReady = (await isOpusAvailable()) && (await isModelReady('opus-mt-int8'));
-  const engine: TranslationEngineId = opusReady ? 'opus' : 'demo';
+  const opus = await resolveOpusEngine(source.lang);
+  const engine: TranslationEngineId = opus.engine;
   if (engine === 'demo' && !request.allowDemo) {
-    const reason = (await isOpusAvailable())
-      ? 'Opus-MT int8 模型未就绪（请先下载或导入模型）'
-      : '未检测到 Opus-MT 运行时（可设置 QINGJIAN_OPUS_RUNNER）';
-    throw new Error(`${reason}，无法重译；可在智能字幕中勾选演示引擎验证流程`);
+    throw new Error(`${opus.reason}，无法重译；可在智能字幕中勾选演示引擎验证流程`);
   }
 
   const taskId = createId('tr-line');
@@ -535,9 +576,11 @@ export async function retranslateSubtitle(
   try {
     let text = '';
     if (engine === 'opus') {
+      const spec = opusSpecByLang(source.lang);
       const outputs = await runOpusTexts({
         texts: [source.text],
-        sourceLang: source.lang,
+        sourceLang: spec.id.includes('ja') ? 'ja' : 'en',
+        modelId: spec.id,
         dir: jobDirOf(request.project.id),
         prefix: `line-${safeSegment(subtitle.id)}-${Date.now()}`,
         holder: { child: null, canceled: false },

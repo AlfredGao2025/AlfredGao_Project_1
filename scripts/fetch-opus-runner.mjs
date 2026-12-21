@@ -192,9 +192,12 @@ const REQUIRED = [
   join(SITE, 'sentencepiece', '__init__.py'),
   join(SITE, 'numpy', '__init__.py'),
   join(OPUS_DIR, 'runner.py'),
-  join(OPUS_DIR, 'ct2', 'shared_vocabulary.json'),
-  join(OPUS_DIR, 'spm', 'source.spm'),
-  join(OPUS_DIR, 'spm', 'target.spm'),
+  join(OPUS_DIR, 'ct2', 'en-zh', 'shared_vocabulary.json'),
+  join(OPUS_DIR, 'ct2', 'ja-zh', 'shared_vocabulary.json'),
+  join(OPUS_DIR, 'spm', 'en-zh', 'source.spm'),
+  join(OPUS_DIR, 'spm', 'en-zh', 'target.spm'),
+  join(OPUS_DIR, 'spm', 'ja-zh', 'source.spm'),
+  join(OPUS_DIR, 'spm', 'ja-zh', 'target.spm'),
 ];
 
 async function verify() {

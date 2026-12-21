@@ -42,7 +42,7 @@ export const ASR_TIERS: AsrTier[] = ['base', 'small', 'medium'];
 
 /** 默认组合提示（不得写死 780MB，以 POC-03 manifest 为准） */
 export const MODEL_TOTAL_HINT =
-  '默认组合 ASR small（约 200–300MB）+ Opus-MT int8（约 150–200MB）合计约 350–500MB，最终以 POC-03 manifest 为准';
+  '默认组合 ASR small（约 200–300MB）+ Opus-MT 英→中、日→中各一份（各约 75–80MB）合计约 350–460MB，最终以 POC-03 manifest 为准';
 
 /** 完全本地、离线可用的说明（首次下载除外） */
 export const MODEL_LOCAL_NOTICE =
@@ -91,11 +91,27 @@ export const MODEL_CATALOG: LocalModelSpec[] = [
     label: 'Opus-MT int8（英 → 中）',
     fileName: 'opus-mt-int8.bin',
     version: 'v1',
-    approxBytes: 180 * MB,
-    approxLabel: '约 150–200MB',
+    approxBytes: 82 * MB,
+    approxLabel: '约 75–80MB',
+    required: false,
+  },
+  {
+    id: 'opus-mt-ja-zh-int8',
+    kind: 'translate',
+    label: 'Opus-MT int8（日 → 中）',
+    fileName: 'opus-mt-ja-zh-int8.bin',
+    version: 'v1',
+    approxBytes: 82 * MB,
+    approxLabel: '约 75–80MB',
     required: false,
   },
 ];
+
+/** 按源语言取翻译模型（ja → 日→中，其余按英→中） */
+export function opusSpecByLang(lang: string): LocalModelSpec {
+  const id = lang === 'ja' ? 'opus-mt-ja-zh-int8' : 'opus-mt-int8';
+  return MODEL_CATALOG.find((item) => item.id === id) ?? MODEL_CATALOG[3];
+}
 
 /**
  * 安装包内置模型（V1 Windows 安装包内置 ASR small + Opus-MT int8）
@@ -133,6 +149,14 @@ export const BUILTIN_MODELS: BuiltinModelSpec[] = [
     upstream: 'Helsinki-NLP/opus-mt-en-zh 的 CTranslate2 int8 转换版（model.bin）',
     license: 'CC-BY-4.0',
   },
+  {
+    id: 'opus-mt-ja-zh-int8',
+    fileName: 'opus-mt-ja-zh-int8.bin',
+    sizeBytes: 79568155,
+    sha256: '7ab464d2b671fa1f1245e5565bf1fca90bbeefdcfb8b2fc88e80839bd31f746e',
+    upstream: 'Helsinki-NLP/opus-mt-ja-zh 的 CTranslate2 int8 转换版（guxiangzhuier/opus-mt-ja-zh-ct2-int8 的 model.bin）',
+    license: 'CC-BY-4.0',
+  },
 ];
 
 export function builtinModelSpecById(id: string): BuiltinModelSpec | undefined {
@@ -146,7 +170,7 @@ export function builtinModelsTotalBytes(): number {
 
 /** 内置模型说明（首启无需联网下载） */
 export const BUILTIN_MODEL_NOTICE =
-  '本安装包内置 ASR small 与 Opus-MT int8 模型（约 260MB），首次启动自动复制到模型目录并校验 SHA-256，无需联网下载；删除后可在设置页“恢复内置”，再次启动应用也会补齐。';
+  '本安装包内置 ASR small 与 Opus-MT 英→中、日→中模型（约 350MB），首次启动自动复制到模型目录并校验 SHA-256，无需联网下载；删除后可在设置页“恢复内置”，再次启动应用也会补齐。';
 
 export function modelSpecById(id: string): LocalModelSpec | undefined {
   return MODEL_CATALOG.find((item) => item.id === id);
