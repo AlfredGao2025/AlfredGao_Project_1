@@ -1,12 +1,16 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BUILTIN_MODELS,
   DEFAULT_ASR_TIER,
   MODEL_CATALOG,
   MODEL_DISK_RESERVE_BYTES,
   MODEL_TOTAL_HINT,
   assessModelDisk,
   asrSpecByTier,
+  builtinModelSpecById,
+  builtinModelsTotalBytes,
   formatModelBytes,
+  modelSpecById,
   resolveModelState,
 } from '../shared/models';
 
@@ -68,5 +72,44 @@ describe('本地模型目录（ASR-01/02）', () => {
   it('体积格式化', () => {
     expect(formatModelBytes(260 * MB)).toBe('260MB');
     expect(formatModelBytes(1536 * MB)).toBe('1.5GB');
+  });
+
+  it('安装包内置模型：只含默认组合，哈希/体积与目录条目一致', () => {
+    expect(BUILTIN_MODELS.map((item) => item.id).sort()).toEqual(['asr-small', 'opus-mt-int8']);
+    for (const builtin of BUILTIN_MODELS) {
+      const spec = modelSpecById(builtin.id);
+      expect(spec, builtin.id).toBeDefined();
+      // 内置文件名必须与应用查找的文件名一致，否则首启播种的模型引擎读不到
+      expect(builtin.fileName).toBe(spec!.fileName);
+      expect(builtin.sha256).toMatch(/^[0-9a-f]{64}$/);
+      expect(builtin.sizeBytes).toBeGreaterThan(10 * MB);
+      expect(builtin.license).toBeTruthy();
+      expect(builtin.upstream).toBeTruthy();
+    }
+    expect(builtinModelSpecById('asr-small')?.license).toBe('MIT');
+    expect(builtinModelSpecById('opus-mt-int8')?.license).toBe('CC-BY-4.0');
+    expect(builtinModelSpecById('asr-base')).toBeUndefined();
+    expect(builtinModelsTotalBytes()).toBe(
+      BUILTIN_MODELS.reduce((sum, item) => sum + item.sizeBytes, 0),
+    );
+  });
+
+  it('内置播种后的状态文案与来源标记', () => {
+    const spec = asrSpecByTier('small');
+    const size = builtinModelSpecById('asr-small')!.sizeBytes;
+    const status = resolveModelState(spec, {
+      exists: true,
+      sizeBytes: size,
+      manifest: { sizeBytes: size, sha256: 'x', verified: true, source: 'builtin' },
+    });
+    expect(status.state).toBe('ready');
+    expect(status.message).toContain('安装包内置');
+
+    const downloaded = resolveModelState(spec, {
+      exists: true,
+      sizeBytes: size,
+      manifest: { sizeBytes: size, verified: true, source: 'https://example.com/model.bin' },
+    });
+    expect(downloaded.message).toBe('已下载并校验通过');
   });
 });

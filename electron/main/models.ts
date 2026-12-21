@@ -8,17 +8,22 @@ import os from 'node:os';
 import { join } from 'node:path';
 import { BrowserWindow, app, dialog, type OpenDialogOptions } from 'electron';
 import {
+  BUILTIN_MODELS,
+  BUILTIN_MODEL_NOTICE,
   DEFAULT_ASR_TIER,
   MODEL_CATALOG,
   MODEL_EXCLUDED_NOTICE,
   MODEL_LOCAL_NOTICE,
   MODEL_TOTAL_HINT,
   assessModelDisk,
+  builtinModelSpecById,
   modelSpecById,
   resolveModelState,
+  type BuiltinModelSpec,
   type LocalModelSpec,
 } from '../../shared/models';
 import type {
+  BuiltinModelState,
   LocalModelInfo,
   ModelOverview,
   ModelProgressEvent,
@@ -29,8 +34,10 @@ import { claimTask, releaseTask } from './task-gate';
  * 本地模型仓库（ASR-02）
  *
  * 口径：
- * - 模型放用户数据目录 models/，不进入项目目录、不打包进安装包。
- * - 下载保留 `.part` 可续传；完成写 models/manifest.json 记录体积与校验。
+ * - 模型统一放用户数据目录 models/，不进入项目目录。
+ * - ASR small 与 Opus-MT int8 随安装包内置（resources/models），首启按内置 SHA-256
+ *   校验后复制到 models/；删除后不再自动补齐，可用“恢复内置”重建。
+ * - 其余档位按需下载：保留 `.part` 可续传；完成写 models/manifest.json 记录体积与校验。
  * - 当前环境可能无法访问模型源：未配置 QINGJIAN_MODEL_BASE_URL 时明确提示，
  *   并提供“导入本地模型”与“演示引擎”两条可验证路径。
  * - 真实引擎检测：whisper.cpp（QINGJIAN_WHISPER 或 PATH 中的 whisper-cli）、
@@ -40,6 +47,16 @@ import { claimTask, releaseTask } from './task-gate';
 /** 模型目录 */
 export function modelsRoot(): string {
   return join(app.getPath('userData'), 'models');
+}
+
+/** 打包资源根目录：安装包内为 resources，开发时为仓库 resources/ */
+function resourcesRoot(): string {
+  return app.isPackaged ? process.resourcesPath : join(app.getAppPath(), 'resources');
+}
+
+/** 安装包内置模型目录（resources/models） */
+export function builtinModelsRoot(): string {
+  return join(resourcesRoot(), 'models');
 }
 
 function modelPath(spec: LocalModelSpec): string {
@@ -108,6 +125,151 @@ export function sha256File(path: string): Promise<string> {
   });
 }
 
+// ---------- 安装包内置模型：首启播种 / 删除后恢复 ----------
+
+/** 已处理过内置播种的模型 id（写入 models/builtin-seeded.json，保证用户删除后不被静默还原） */
+function seededMarkerPath(): string {
+  return join(modelsRoot(), 'builtin-seeded.json');
+}
+
+async function readSeededIds(): Promise<Set<string>> {
+  try {
+    const parsed = JSON.parse(await readFile(seededMarkerPath(), 'utf8')) as unknown;
+    return new Set(Array.isArray(parsed) ? parsed.filter((item): item is string => typeof item === 'string') : []);
+  } catch {
+    return new Set();
+  }
+}
+
+async function writeSeededIds(ids: Set<string>): Promise<void> {
+  await mkdir(modelsRoot(), { recursive: true });
+  const temp = `${seededMarkerPath()}.tmp`;
+  await writeFile(temp, `${JSON.stringify([...ids], null, 2)}\n`, 'utf8');
+  await rename(temp, seededMarkerPath());
+}
+
+/** 安装包内内置文件的实际体积（0 表示缺失或体积不符） */
+async function builtinSourceSize(builtin: BuiltinModelSpec): Promise<number> {
+  const size = await sizeOf(join(builtinModelsRoot(), builtin.fileName));
+  return size === builtin.sizeBytes ? size : 0;
+}
+
+/**
+ * 把单个内置模型复制到用户模型目录并校验
+ *
+ * - force=false：目标已存在（用户下载/导入过）或存在 .part 时不覆盖，仅补 manifest；
+ * - force=true：用于“恢复内置”，覆盖现有文件；
+ * - 体积或 SHA-256 与构建时记录不一致则丢弃临时文件并报错，不写入 manifest。
+ */
+async function seedBuiltinFile(builtin: BuiltinModelSpec, force: boolean): Promise<boolean> {
+  const source = join(builtinModelsRoot(), builtin.fileName);
+  if ((await builtinSourceSize(builtin)) === 0) return false;
+
+  const target = join(modelsRoot(), builtin.fileName);
+  await mkdir(modelsRoot(), { recursive: true });
+
+  if (!force && existsSync(target)) {
+    // 已有文件：哈希与内置一致才补写 manifest（不重复复制，避免每次启动多搬 260MB）
+    const size = await sizeOf(target);
+    if (size === builtin.sizeBytes && (await sha256File(target)) === builtin.sha256) {
+      const manifest = await readManifest();
+      manifest[builtin.id] = {
+        sizeBytes: size,
+        sha256: builtin.sha256,
+        verified: true,
+        updatedAt: new Date().toISOString(),
+        source: 'builtin',
+      };
+      await writeManifest(manifest);
+      return true;
+    }
+    return false;
+  }
+  if (!force && existsSync(`${target}.part`)) return false;
+
+  const temp = `${target}.builtin`;
+  await rm(temp, { force: true });
+  await copyFile(source, temp);
+  const size = await sizeOf(temp);
+  const sha256 = size === builtin.sizeBytes ? await sha256File(temp) : '';
+  if (size !== builtin.sizeBytes || sha256 !== builtin.sha256) {
+    await rm(temp, { force: true });
+    throw new Error(`内置模型校验失败：${builtin.fileName}（体积 ${size}，期望 ${builtin.sizeBytes}）`);
+  }
+
+  await rm(target, { force: true });
+  await rename(temp, target);
+  const manifest = await readManifest();
+  manifest[builtin.id] = {
+    sizeBytes: size,
+    sha256,
+    verified: true,
+    updatedAt: new Date().toISOString(),
+    source: 'builtin',
+  };
+  await writeManifest(manifest);
+  // 不发进度事件：内置播种不是“下载任务”，否则任务中心会多出假的模型下载条目
+  return true;
+}
+
+let seedPromise: Promise<void> | null = null;
+
+/** 首启播种内置模型（幂等：已播种过的模型不再还原，用户删除后需点“恢复内置”） */
+export function seedBuiltinModels(): Promise<void> {
+  if (!seedPromise) {
+    seedPromise = (async () => {
+      const seeded = await readSeededIds();
+      for (const builtin of BUILTIN_MODELS) {
+        if (seeded.has(builtin.id)) continue;
+        try {
+          if (await seedBuiltinFile(builtin, false)) {
+            seeded.add(builtin.id);
+          }
+        } catch (error: unknown) {
+          // 内置文件损坏/复制失败不阻塞启动：写日志、下次启动重试，状态仍按文件事实展示
+          console.warn(
+            `[builtin-model] ${builtin.fileName} 播种失败：`,
+            error instanceof Error ? error.message : error,
+          );
+        }
+      }
+      await writeSeededIds(seeded);
+    })();
+  }
+  return seedPromise;
+}
+
+/** 恢复内置模型（删除或损坏后重建；安装包内没有该文件时给出可读错误） */
+export async function restoreBuiltinModel(id: string): Promise<LocalModelInfo | null> {
+  const builtin = builtinModelSpecById(id);
+  if (!builtin) throw new Error('该模型不随安装包内置，请使用“下载”或“导入”');
+  if (downloads.has(id)) throw new Error('该模型正在下载，请先取消再恢复内置');
+  if ((await builtinSourceSize(builtin)) === 0) {
+    throw new Error(`安装包内未找到可用的内置模型文件（${builtin.fileName}），请改用下载或导入`);
+  }
+  await seedBuiltinFile(builtin, true);
+  const seeded = await readSeededIds();
+  seeded.add(id);
+  await writeSeededIds(seeded);
+  return modelInfo(id);
+}
+
+/** 内置模型在安装包内的可用性（设置页据此展示“恢复内置”与体积） */
+export async function builtinModelStates(): Promise<BuiltinModelState[]> {
+  const states: BuiltinModelState[] = [];
+  for (const builtin of BUILTIN_MODELS) {
+    states.push({
+      id: builtin.id,
+      fileName: builtin.fileName,
+      sizeBytes: await builtinSourceSize(builtin),
+      sha256: builtin.sha256,
+      upstream: builtin.upstream,
+      license: builtin.license,
+    });
+  }
+  return states;
+}
+
 /** 可用空间（字节） */
 async function freeBytesOf(dir: string): Promise<number> {
   try {
@@ -124,8 +286,11 @@ async function freeBytesOf(dir: string): Promise<number> {
 export async function modelInfo(id: string): Promise<LocalModelInfo | null> {
   const spec = modelSpecById(id);
   if (!spec) return null;
+  // 首启播种内置模型；等待完成后状态才是最终值（避免列表里出现“未下载”误导）
+  await seedBuiltinModels();
   await mkdir(modelsRoot(), { recursive: true });
   const manifest = await readManifest();
+  const builtin = builtinModelSpecById(id);
   const status = resolveModelState(spec, {
     exists: existsSync(modelPath(spec)),
     sizeBytes: await sizeOf(modelPath(spec)),
@@ -148,6 +313,7 @@ export async function modelInfo(id: string): Promise<LocalModelInfo | null> {
     sizeBytes: status.sizeBytes,
     partialBytes: status.partialBytes,
     message: status.message,
+    builtinAvailable: builtin ? (await builtinSourceSize(builtin)) > 0 : false,
   };
 }
 
@@ -182,9 +348,15 @@ function commandAvailable(bin: string): Promise<boolean> {
 let whisperAvailable: Promise<boolean> | null = null;
 let opusAvailable: Promise<boolean> | null = null;
 
-/** whisper.cpp 可执行文件路径（QINGJIAN_WHISPER 优先，其次 PATH 中的 whisper-cli / whisper） */
+/**
+ * whisper.cpp 可执行文件路径
+ *
+ * 优先级：QINGJIAN_WHISPER → 安装包 resources/bin（用户可自行放入 whisper-cli.exe）→ PATH。
+ */
 export function whisperBinary(): string {
-  return process.env.QINGJIAN_WHISPER || 'whisper-cli';
+  if (process.env.QINGJIAN_WHISPER) return process.env.QINGJIAN_WHISPER;
+  const bundled = join(resourcesRoot(), 'bin', process.platform === 'win32' ? 'whisper-cli.exe' : 'whisper-cli');
+  return existsSync(bundled) ? bundled : 'whisper-cli';
 }
 
 export function isWhisperAvailable(): Promise<boolean> {
@@ -220,7 +392,11 @@ export async function modelOverview(): Promise<ModelOverview> {
     MODEL_CATALOG,
     models.filter((item) => item.state === 'ready').map((item) => item.id),
   );
-  const [whisper, opus] = await Promise.all([isWhisperAvailable(), isOpusAvailable()]);
+  const [whisper, opus, builtinModels] = await Promise.all([
+    isWhisperAvailable(),
+    isOpusAvailable(),
+    builtinModelStates(),
+  ]);
   const base = process.env.QINGJIAN_MODEL_BASE_URL;
   const totalMem = os.totalmem();
   const freeMem = os.freemem();
@@ -251,6 +427,10 @@ export async function modelOverview(): Promise<ModelOverview> {
     downloadSourceNote: base
       ? `下载源：${base}`
       : '未配置模型下载源（QINGJIAN_MODEL_BASE_URL），当前环境无法联网下载模型；可“导入本地模型”离线安装，或使用演示引擎验证流程。',
+    builtinDir: builtinModelsRoot(),
+    builtinTotalBytes: builtinModels.reduce((sum, item) => sum + item.sizeBytes, 0),
+    builtinNotice: BUILTIN_MODEL_NOTICE,
+    builtinModels,
   };
 }
 

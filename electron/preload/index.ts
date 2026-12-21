@@ -54,6 +54,7 @@ const api: QingJianApi = {
   cancelModelDownload: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelCancel, id),
   deleteModel: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelDelete, id),
   importLocalModel: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelImport, id),
+  restoreBuiltinModel: (id) => ipcRenderer.invoke(IPC_CHANNELS.modelRestoreBuiltin, id),
   onModelEvent: (callback) => {
     const listener = (_event: IpcRendererEvent, payload: ModelProgressEvent) => callback(payload);
     ipcRenderer.on(IPC_CHANNELS.modelEvent, listener);

@@ -218,7 +218,12 @@ export default function SettingsPage() {
           </button>
         </div>
         <p className="hint">
-          模型不内置，首次使用按需下载；模型目录独立于项目，删除不影响项目与字幕。识别与翻译完全本地，仅下载需要联网。
+          {modelsLoading && !models
+            ? '读取模型状态…'
+            : models?.builtinTotalBytes
+              ? models.builtinNotice
+              : '当前安装包未内置模型，首次使用按需下载或导入。'}
+          模型目录独立于项目，删除不影响项目与字幕；识别与翻译完全本地，仅下载其他档位需要联网。
         </p>
         {modelsLoading && !models ? (
           <p className="muted">读取模型状态…</p>
@@ -246,6 +251,7 @@ export default function SettingsPage() {
                       <p className="copy-name">
                         {model.label} <span className={modelBadgeClass(model.state)}>{MODEL_STATE_LABEL[model.state]}</span>
                         {model.required ? <span className="badge">默认组合</span> : null}
+                        {model.builtinAvailable ? <span className="badge">安装包内置</span> : null}
                       </p>
                       <p className="muted small">
                         {model.approxLabel}
@@ -297,6 +303,23 @@ export default function SettingsPage() {
                       >
                         导入
                       </button>
+                      {model.builtinAvailable ? (
+                        <button
+                          type="button"
+                          className="button button-small"
+                          disabled={modelBusyId !== null}
+                          title="从安装包内置文件重建（按内置 SHA-256 校验，无需联网）"
+                          onClick={() =>
+                            void withModelBusy(
+                              model.id,
+                              () => window.qingjian!.restoreBuiltinModel(model.id),
+                              '已从安装包恢复内置模型',
+                            )
+                          }
+                        >
+                          恢复内置
+                        </button>
+                      ) : null}
                       <button
                         type="button"
                         className="button button-small button-ghost"
@@ -320,7 +343,7 @@ export default function SettingsPage() {
         <h2 className="panel-title">本地与隐私</h2>
         <ul className="plain-list">
           <li>素材探测、预览、语音识别、翻译与导出全部在本机完成；不上传素材、字幕或项目，不使用云端 API / API Key。</li>
-          <li>联网只发生在你主动下载模型时；也可“导入本地模型”完全离线使用。模型不内置，删除模型不影响项目与字幕。</li>
+          <li>Windows 安装包内置 ASR small 与 Opus-MT int8 模型，首启无需联网；联网只发生在你主动下载其他档位模型时，也可“导入本地模型”完全离线使用。删除模型不影响项目与字幕。</li>
           <li>V1 不提供撤销/重做、云同步、账号登录与自动更新；删除项目/片段/字幕/模型均有二次确认。</li>
         </ul>
         <p className="hint">
@@ -333,7 +356,7 @@ export default function SettingsPage() {
         <h2 className="panel-title">存储与缓存</h2>
         <ul className="plain-list">
           <li>项目文件：单个 UTF-8 JSON（.qjproj），自动保存 + 1 个备份，删除前确认（V1 不提供撤销）。</li>
-          <li>本地模型：首次使用按需下载，默认 ASR small + Opus-MT int8 约 350–500MB（以 POC-03 manifest 为准）。</li>
+          <li>本地模型：安装包内置 ASR small + Opus-MT int8（合计约 260MB，首启复制到模型目录），其余档位按需下载。</li>
           <li>缓存：缩略图 / 波形 / H.265 4K 预览副本，可清理，不影响原始素材与项目。</li>
         </ul>
         <p className="hint">

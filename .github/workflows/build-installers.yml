@@ -1,7 +1,11 @@
-name: 构建安装包
+name: 构建 Windows 安装包
 
-# 用途：在对应系统上产出 Windows / macOS 安装包（本仓库开发环境为 Linux，无法本地构建 macOS dmg）。
-# 手动触发即可；不打 tag 也可以运行。
+# 用途：在 Windows 上产出 NSIS 安装包与 portable 免安装版（本仓库开发环境为 Linux，无法本地出 NSIS）。
+# 手动触发即可；打 tag 也可以运行。
+# 内置模型不入库，由 scripts/fetch-models.mjs 按固定 SHA-256 下载后再打包：
+#   - whisper.cpp small：脚本内置下载地址（hf-mirror），必需；
+#   - Opus-MT int8：没有公开的等价转换产物，需设置仓库变量/密钥 QINGJIAN_OPUS_MODEL_URL，
+#     缺失时流水线仍成功，但产物不含该内置模型（设置页会显示“安装包未内置”，可导入/下载）。
 on:
   workflow_dispatch:
   push:
@@ -27,6 +31,14 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # 内置模型：下载并按 SHA-256 校验（Opus 可经 QINGJIAN_OPUS_MODEL_URL 提供）
+      - name: 准备内置模型
+        shell: pwsh
+        env:
+          QINGJIAN_OPUS_MODEL_URL: ${{ vars.QINGJIAN_OPUS_MODEL_URL }}
+        run: |
+          node scripts/fetch-models.mjs
+          Get-ChildItem resources/models -File | Select-Object Name, Length
       - run: npm test
       - run: npm run build
       # 未签名：electron-builder.yml 未配置证书，安装时会出现 SmartScreen 提示
@@ -44,33 +56,5 @@ jobs:
           name: qingjian-windows
           path: |
             release/*.exe
-            release/SHA256SUMS.txt
-          if-no-files-found: error
-
-  macos:
-    name: macOS dmg + zip（未签名）
-    runs-on: macos-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm ci
-      - run: npm test
-      - run: npm run build
-      # identity: null → 不签名、不公证；首次打开需右键“打开”或在系统设置中允许
-      # 同时产出 arm64 与 x64，分别在 Apple Silicon 与 Intel 上可用
-      - run: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
-      - name: 生成 SHA-256
-        run: |
-          cd release
-          shasum -a 256 *.dmg *.zip 2>/dev/null | tee SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: qingjian-macos
-          path: |
-            release/*.dmg
-            release/*.zip
             release/SHA256SUMS.txt
           if-no-files-found: error

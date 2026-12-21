@@ -97,6 +97,57 @@ export const MODEL_CATALOG: LocalModelSpec[] = [
   },
 ];
 
+/**
+ * 安装包内置模型（V1 Windows 安装包内置 ASR small + Opus-MT int8）
+ *
+ * 口径：
+ * - 文件放在 resources/models，随安装包分发；首次启动复制到用户模型目录，无需联网下载。
+ * - sizeBytes / sha256 是构建时对真实文件实测的固定值，播种与“恢复内置”都按它校验；
+ *   文件缺失即视为“未内置”，界面提示导入/下载，不放占位文件冒充。
+ * - 删除后不再自动补齐（见 models/builtin-seeded.json 标记），由“恢复内置”或再次启动补齐。
+ */
+export interface BuiltinModelSpec {
+  id: string;
+  fileName: string;
+  sizeBytes: number;
+  sha256: string;
+  /** 上游来源（打包说明与隐私说明引用） */
+  upstream: string;
+  license: string;
+}
+
+export const BUILTIN_MODELS: BuiltinModelSpec[] = [
+  {
+    id: 'asr-small',
+    fileName: 'ggml-small-q5_1.bin',
+    sizeBytes: 190085487,
+    sha256: 'ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb',
+    upstream: 'ggerganov/whisper.cpp 官方 ggml-small-q5_1.bin（OpenAI Whisper small）',
+    license: 'MIT',
+  },
+  {
+    id: 'opus-mt-int8',
+    fileName: 'opus-mt-int8.bin',
+    sizeBytes: 79567635,
+    sha256: '327584c20bb83c7e89d595bcfa30b6ef3771c10816f707e892c4bbb1f808a8fb',
+    upstream: 'Helsinki-NLP/opus-mt-en-zh 的 CTranslate2 int8 转换版（model.bin）',
+    license: 'CC-BY-4.0',
+  },
+];
+
+export function builtinModelSpecById(id: string): BuiltinModelSpec | undefined {
+  return BUILTIN_MODELS.find((item) => item.id === id);
+}
+
+/** 内置模型合计体积（用于打包说明与设置页展示） */
+export function builtinModelsTotalBytes(): number {
+  return BUILTIN_MODELS.reduce((sum, item) => sum + item.sizeBytes, 0);
+}
+
+/** 内置模型说明（首启无需联网下载） */
+export const BUILTIN_MODEL_NOTICE =
+  '本安装包内置 ASR small 与 Opus-MT int8 模型（约 260MB），首次启动自动复制到模型目录并校验 SHA-256，无需联网下载；删除后可在设置页“恢复内置”，再次启动应用也会补齐。';
+
 export function modelSpecById(id: string): LocalModelSpec | undefined {
   return MODEL_CATALOG.find((item) => item.id === id);
 }
@@ -115,6 +166,8 @@ export interface ModelFileFacts {
     sha256?: string;
     /** 是否按官方 manifest 校验（下载来源为 true，本地导入为 false） */
     verified: boolean;
+    /** 'builtin' 表示由安装包内置播种（已按内置 SHA-256 校验） */
+    source?: string;
   };
   /** 未完成的 .part 体积（>0 表示可续传） */
   partialBytes?: number;
@@ -173,12 +226,18 @@ export function resolveModelState(spec: LocalModelSpec, facts: ModelFileFacts): 
         message: `模型文件体积与记录不一致（记录 ${formatModelBytes(facts.manifest.sizeBytes)}，实际 ${formatModelBytes(sizeBytes)}），建议删除后重新下载`,
       };
     }
+    const message =
+      facts.manifest.source === 'builtin'
+        ? '安装包内置（已按内置 SHA-256 校验）'
+        : facts.manifest.verified
+          ? '已下载并校验通过'
+          : '本地导入（未与官方 manifest 比对体积）';
     return {
       spec,
       state: 'ready',
       sizeBytes,
       partialBytes,
-      message: facts.manifest.verified ? '已下载并校验通过' : '本地导入（未与官方 manifest 比对体积）',
+      message,
     };
   }
 

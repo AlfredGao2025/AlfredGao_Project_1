@@ -22,10 +22,11 @@ Thumbs.db
 .vscode/*
 !.vscode/extensions.json
 
-# 环境变量与本地模型（模型不随代码仓库分发）
+# 环境变量与本地模型（模型文件不随代码仓库分发；resources/models 只留说明与校验清单）
 .env
 .env.local
-models/
+/models/
+resources/models/*.bin
 
 # 本地界面截图（验证用，不入库）
 screenshots/

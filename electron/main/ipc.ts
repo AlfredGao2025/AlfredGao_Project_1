@@ -77,6 +77,8 @@ import {
   downloadModel,
   importLocalModel,
   modelOverview,
+  restoreBuiltinModel,
+  seedBuiltinModels,
   subscribeModelEvents,
 } from './models';
 import {
@@ -326,6 +328,8 @@ export function registerIpcHandlers(): void {
   void cleanupPreviewCache();
   void cleanupExportResidue();
   void cleanupModelResidue();
+  // 首启播种安装包内置模型（ASR small + Opus-MT int8），完成前模型状态查询会等待它
+  void seedBuiltinModels();
 
   // 预览副本 / 导出 / 模型 / 智能字幕进度统一广播给所有窗口
   subscribePreviewEvents((event) => {
@@ -533,6 +537,11 @@ export function registerIpcHandlers(): void {
   ipcMain.handle(
     IPC_CHANNELS.modelImport,
     async (_event, id: string): Promise<LocalModelInfo | null> => importLocalModel(id),
+  );
+
+  ipcMain.handle(
+    IPC_CHANNELS.modelRestoreBuiltin,
+    async (_event, id: string): Promise<LocalModelInfo | null> => restoreBuiltinModel(id),
   );
 
   ipcMain.handle(

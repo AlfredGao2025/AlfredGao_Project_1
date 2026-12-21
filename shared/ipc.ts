@@ -40,6 +40,7 @@ export const IPC_CHANNELS = {
   modelCancel: 'models:cancel',
   modelDelete: 'models:delete',
   modelImport: 'models:import',
+  modelRestoreBuiltin: 'models:restore-builtin',
   modelEvent: 'models:event',
   asrStart: 'asr:start',
   asrCancel: 'asr:cancel',
@@ -298,6 +299,19 @@ export interface LocalModelInfo {
   sizeBytes: number;
   partialBytes: number;
   message: string;
+  /** 安装包内是否带有该模型（可“恢复内置”重建） */
+  builtinAvailable: boolean;
+}
+
+/** 安装包内置模型（resources/models）在包内的可用性 */
+export interface BuiltinModelState {
+  id: string;
+  fileName: string;
+  /** 0 表示安装包内缺失或体积与构建时记录不符 */
+  sizeBytes: number;
+  sha256: string;
+  upstream: string;
+  license: string;
 }
 
 export interface ModelDiskState {
@@ -340,6 +354,12 @@ export interface ModelOverview {
   /** 是否配置了模型下载源（QINGJIAN_MODEL_BASE_URL） */
   downloadSourceConfigured: boolean;
   downloadSourceNote: string;
+  /** 安装包内置模型目录（resources/models） */
+  builtinDir: string;
+  /** 安装包内实际带上的内置模型合计体积（0 表示未内置） */
+  builtinTotalBytes: number;
+  builtinNotice: string;
+  builtinModels: BuiltinModelState[];
 }
 
 export type ModelEventState = 'downloading' | 'verifying' | 'ready' | 'failed' | 'canceled';
@@ -598,6 +618,8 @@ export interface QingJianApi {
   deleteModel(id: string): Promise<void>;
   /** 选择本地模型文件导入（离线环境可用） */
   importLocalModel(id: string): Promise<LocalModelInfo | null>;
+  /** 从安装包内置模型恢复（删除/损坏后重建，按内置 SHA-256 校验） */
+  restoreBuiltinModel(id: string): Promise<LocalModelInfo | null>;
   /** 订阅模型下载进度，返回取消订阅函数 */
   onModelEvent(callback: (event: ModelProgressEvent) => void): () => void;
   /** 开始/继续本地语音识别（只识别 V1 原声，分块检查点续跑） */

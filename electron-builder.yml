@@ -9,20 +9,32 @@ files:
   - dist-electron/**/*
   - package.json
 asar: true
-# 可选二进制：把 ffmpeg / ffprobe 放到 resources/bin，打包后位于 resources/bin，
+# 可选二进制：把 ffmpeg / ffprobe / whisper-cli 放到 resources/bin，打包后位于 resources/bin，
 # 主进程优先读取该目录（未放置时回退 PATH / 环境变量）。
 extraResources:
   - from: resources/bin
     to: bin
     filter:
       - '**/*'
+  # 安装包内置模型（ASR small + Opus-MT int8，约 260MB）：首启复制到 userData/models
+  # 只带 .bin 与校验清单，说明文件一并附上；缺失时目录仍存在，不影响打包
+  - from: resources/models
+    to: models
+    filter:
+      - '*.bin'
+      - 'SHA256SUMS.txt'
+      - 'README.txt'
   # 隐私与第三方许可说明：打包后位于 resources/PRIVACY.txt，用户可直接查看
   - from: resources/PRIVACY.txt
     to: PRIVACY.txt
 
+# V1 只做 Windows（NSIS 安装包 + 免安装 portable）
 win:
   target:
     - target: nsis
+      arch:
+        - x64
+    - target: portable
       arch:
         - x64
 
@@ -30,15 +42,10 @@ nsis:
   oneClick: false
   perMachine: false
   allowToChangeInstallationDirectory: true
+  artifactName: qingjian-${version}-win-x64-setup.exe
 
-mac:
-  target:
-    - target: dmg
-      arch:
-        - arm64
-        - x64
-  category: public.app-category.video
-  identity: null
+portable:
+  artifactName: qingjian-${version}-win-x64-portable.exe
 
 linux:
   target:
