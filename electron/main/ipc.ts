@@ -88,6 +88,13 @@ import {
   listPreviewCopies,
   subscribePreviewEvents,
 } from './preview-copies';
+import {
+  cancelTask,
+  dismissTask,
+  initializeTaskCenter,
+  listTasks,
+  subscribeTaskEvents,
+} from './task-center';
 
 /** 本地模型目录（M3 首次使用下载到此目录，不放入项目目录） */
 export function modelsPath(): string {
@@ -347,6 +354,14 @@ export function registerIpcHandlers(): void {
     }
   });
 
+  // M5 统一任务中心：订阅各长任务事件并广播同一种任务快照
+  initializeTaskCenter();
+  subscribeTaskEvents((tasks) => {
+    for (const win of BrowserWindow.getAllWindows()) {
+      win.webContents.send(IPC_CHANNELS.tasksEvent, tasks);
+    }
+  });
+
   ipcMain.handle(IPC_CHANNELS.getAppInfo, async (): Promise<AppInfo> => {
     return {
       appName: APP_NAME,
@@ -566,4 +581,16 @@ export function registerIpcHandlers(): void {
     async (_event, request: RetranslateSubtitleRequest): Promise<RetranslateSubtitleResult> =>
       retranslateSubtitle(request),
   );
+
+  // ---------- M5 统一任务中心 ----------
+
+  ipcMain.handle(IPC_CHANNELS.tasksList, async () => listTasks());
+
+  ipcMain.handle(IPC_CHANNELS.tasksCancel, async (_event, id: string): Promise<void> => {
+    cancelTask(id);
+  });
+
+  ipcMain.handle(IPC_CHANNELS.tasksDismiss, async (_event, id: string): Promise<void> => {
+    dismissTask(id);
+  });
 }

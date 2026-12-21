@@ -7,6 +7,7 @@ import type {
   ModelProgressEvent,
   PreviewProgressEvent,
   QingJianApi,
+  TaskSnapshot,
   TranslationProgressEvent,
 } from '../../shared/ipc';
 
@@ -79,6 +80,14 @@ const api: QingJianApi = {
     const listener = (_event: IpcRendererEvent, payload: TranslationProgressEvent) => callback(payload);
     ipcRenderer.on(IPC_CHANNELS.translateEvent, listener);
     return () => ipcRenderer.removeListener(IPC_CHANNELS.translateEvent, listener);
+  },
+  listTasks: () => ipcRenderer.invoke(IPC_CHANNELS.tasksList),
+  cancelTask: (id) => ipcRenderer.invoke(IPC_CHANNELS.tasksCancel, id),
+  dismissTask: (id) => ipcRenderer.invoke(IPC_CHANNELS.tasksDismiss, id),
+  onTasksEvent: (callback) => {
+    const listener = (_event: IpcRendererEvent, payload: TaskSnapshot[]) => callback(payload);
+    ipcRenderer.on(IPC_CHANNELS.tasksEvent, listener);
+    return () => ipcRenderer.removeListener(IPC_CHANNELS.tasksEvent, listener);
   },
 };
 

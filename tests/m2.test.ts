@@ -327,8 +327,27 @@ describe('导出规格与空间预检（EXP-01/02/06）', () => {
     expect(allowed.allowed).toBe(true);
   });
 
-  it('4K 不足阻止但允许改用 1080p；FAT32 与不同卷阻止', () => {
-    const low = assessExportSpace({ durationMs: 3_600_000, presetId: '4k30', freeBytes: 30 * GB });
+  it('长项目与 4K 提示包含耗时、成片/临时磁盘口径（M5）', () => {
+    const long1080 = assessExportSpace({
+      durationMs: 3 * 60 * 60 * 1000,
+      presetId: '1080p',
+      freeBytes: 100 * GB,
+    });
+    expect(long1080.warnings.join()).toContain('9–13GB');
+    expect(long1080.warnings.join()).toContain('随时长增长');
+
+    const fourK = assessExportSpace({
+      durationMs: 3 * 60 * 60 * 1000,
+      presetId: '4k30',
+      freeBytes: 100 * GB,
+    });
+    expect(fourK.warnings.join()).toContain('20–50GB');
+    expect(fourK.warnings.join()).toContain('40–65GB');
+    expect(fourK.warnings.join()).toContain('6–10 小时');
+    expect(fourK.warnings.join()).toContain('2–4GB');
+  });
+
+  it('4K 不足阻止但允许改用 1080p；FAT32 与不同卷阻止', () => {    const low = assessExportSpace({ durationMs: 3_600_000, presetId: '4k30', freeBytes: 30 * GB });
     expect(low.allowed).toBe(false);
     expect(low.canUse1080p).toBe(true);
 

@@ -11,6 +11,7 @@ import type {
 } from '../../shared/ipc';
 import { allowMediaPaths } from './app-media';
 import { ffmpegPath } from './media';
+import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
 /**
  * H.265 4K 8bit 源的 1080p H.264 预览副本（MED-08 / PRV-02）
@@ -170,7 +171,7 @@ export async function generatePreview(input: GeneratePreviewInput): Promise<Prev
 
   let child: ChildProcess;
   try {
-    child = spawn(ffmpegPath(), args, { windowsHide: true });
+    child = spawn(ffmpegPath(), args, longTaskSpawnOptions());
   } catch (error: unknown) {
     return { assetId: input.assetId, state: 'failed', progress: 0, error: String(error) };
   }
@@ -262,9 +263,9 @@ export async function cancelPreview(assetId: string): Promise<void> {
   const job = jobs.get(assetId);
   if (!job) return;
   job.cancelled = true;
-  job.child.kill('SIGTERM');
+  killProcessTree(job.child, 'SIGTERM');
   const timer = setTimeout(() => {
-    if (jobs.has(assetId)) job.child.kill('SIGKILL');
+    if (jobs.has(assetId)) killProcessTree(job.child, 'SIGKILL');
   }, 2000);
   timer.unref?.();
   await rm(partPath(assetId), { force: true });
@@ -276,7 +277,7 @@ export async function deletePreview(assetId: string): Promise<void> {
   const job = jobs.get(assetId);
   if (job) {
     job.cancelled = true;
-    job.child.kill('SIGKILL');
+    killProcessTree(job.child, 'SIGKILL');
     jobs.delete(assetId);
   }
   await rm(partPath(assetId), { force: true });
@@ -357,7 +358,7 @@ export async function cleanupPreviewCache(): Promise<void> {
 export function cancelAllPreviews(): void {
   for (const job of jobs.values()) {
     job.cancelled = true;
-    job.child.kill('SIGKILL');
+    killProcessTree(job.child, 'SIGKILL');
   }
   jobs.clear();
 }

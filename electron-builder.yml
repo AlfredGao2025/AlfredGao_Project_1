@@ -9,6 +9,13 @@ files:
   - dist-electron/**/*
   - package.json
 asar: true
+# 可选二进制：把 ffmpeg / ffprobe 放到 resources/bin，打包后位于 resources/bin，
+# 主进程优先读取该目录（未放置时回退 PATH / 环境变量）。
+extraResources:
+  - from: resources/bin
+    to: bin
+    filter:
+      - '**/*'
 
 win:
   target:

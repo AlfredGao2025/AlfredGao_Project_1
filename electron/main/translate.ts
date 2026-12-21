@@ -29,6 +29,7 @@ import type {
 import { createId } from '../../shared/project';
 import { isModelReady, isOpusAvailable, modelFilePath, opusRunnerBinary } from './models';
 import { claimTask, releaseTask } from './task-gate';
+import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
 /**
  * 本地翻译任务（ASR-04 / TR-01~05）
@@ -213,7 +214,7 @@ async function runOpusTexts(input: {
     await new Promise<void>((resolve, reject) => {
       const args = ['--model', model, '--input', inPath, '--output', outPath, '--target', 'zh'];
       if (sourceLang !== 'auto') args.push('--source', sourceLang);
-      const child = spawn(runner, args, { windowsHide: true });
+      const child = spawn(runner, args, longTaskSpawnOptions());
       holder.child = child;
       let stderr = '';
       child.stderr?.setEncoding('utf8');
@@ -563,9 +564,9 @@ export function cancelTranslation(jobId: string): void {
   const job = activeJob;
   if (!job || job.id !== jobId) return;
   job.canceled = true;
-  job.child?.kill('SIGTERM');
+  killProcessTree(job.child, 'SIGTERM');
   const timer = setTimeout(() => {
-    if (activeJob?.id === jobId) job.child?.kill('SIGKILL');
+    if (activeJob?.id === jobId) killProcessTree(job.child, 'SIGKILL');
   }, 1500);
   timer.unref?.();
 }
@@ -573,7 +574,7 @@ export function cancelTranslation(jobId: string): void {
 export function cancelAllTranslations(): void {
   if (!activeJob) return;
   activeJob.canceled = true;
-  activeJob.child?.kill('SIGKILL');
+  killProcessTree(activeJob.child, 'SIGKILL');
   activeJob = null;
 }
 

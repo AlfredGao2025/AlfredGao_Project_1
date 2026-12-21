@@ -121,12 +121,15 @@ export function assessExportSpace(input: SpaceAssessmentInput): SpaceAssessment 
 
   if (presetId === '4k30') {
     warnings.push('4K 导出使用 x264 veryfast，约 0.3–0.5× 实时（3 小时约 6–10 小时）');
+    warnings.push('3 小时 4K 成片约 20–50GB，导出需 40–65GB 可用空间（临时文件随时长增长）');
     warnings.push('4K 导出内存约 2–4GB，建议系统内存 16GB；请预留临时磁盘空间');
     warnings.push('默认不添加 faststart（个人本地播放，不追求网络秒开）');
   } else {
     warnings.push('1080p 导出按约 8Mbps 视频 + 192kbps 音频估算，实际大小随画面复杂度波动');
     if (input.durationMs > LIMITS.longProjectHintMs) {
-      warnings.push('长项目导出耗时较长，可随时取消；取消后不留残片');
+      warnings.push(
+        '长项目导出耗时较长（3 小时 1080p 成片约 9–13GB，临时磁盘占用随时长增长），可随时取消；取消后不留残片',
+      );
     }
   }
 

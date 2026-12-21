@@ -1,4 +1,4 @@
-import { LIMITS, SUPPORTED_MEDIA_EXTENSIONS } from './constants';
+import { LIMITS } from './constants';
 import type { MediaKind } from './types';
 
 /**
@@ -27,6 +27,90 @@ export interface ProbeInfo {
   hasAudio?: boolean;
 }
 
+interface FfprobeStream {
+  codec_type?: string;
+  codec_name?: string;
+  width?: number;
+  height?: number;
+  avg_frame_rate?: string;
+  r_frame_rate?: string;
+  pix_fmt?: string;
+  color_transfer?: string;
+  color_primaries?: string;
+  duration?: string;
+  bit_rate?: string;
+  disposition?: { attached_pic?: number };
+}
+
+interface FfprobeJson {
+  streams?: FfprobeStream[];
+  format?: { duration?: string; bit_rate?: string };
+}
+
+/** 解析 ffprobe 帧率字符串，例如 `30000/1001` */
+function parseFfprobeRate(value?: string): number | undefined {
+  if (!value) return undefined;
+  const [num, den] = value.split('/').map(Number);
+  if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) return undefined;
+  return num / den;
+}
+
+/** 从 pix_fmt 推断位深（10bit / 12bit 会在兼容性判定中被拒绝） */
+function parseFfprobeBitDepth(pixFmt?: string): number {
+  if (!pixFmt) return 8;
+  if (/p10|10le|10be|p010/.test(pixFmt)) return 10;
+  if (/p12|12le|12be|p012/.test(pixFmt)) return 12;
+  return 8;
+}
+
+/** HDR 判定：PQ / HLG 传输特性或 BT.2020 色域 */
+function parseFfprobeHdr(stream: FfprobeStream): boolean {
+  const transfer = String(stream.color_transfer ?? '');
+  const primaries = String(stream.color_primaries ?? '');
+  return ['smpte2084', 'arib-std-b67'].includes(transfer) || primaries === 'bt2020';
+}
+
+/**
+ * 解析 ffprobe `-print_format json -show_format -show_streams` 输出。
+ * 真实媒体探测统一以 ffprobe 结果为准；文件名/扩展名只用于展示与前置提示。
+ */
+export function parseFfprobeJson(raw: string): ProbeInfo {
+  let parsed: FfprobeJson;
+  try {
+    parsed = JSON.parse(raw) as FfprobeJson;
+  } catch {
+    throw new Error('无法解析 ffprobe 输出');
+  }
+
+  const streams = parsed.streams ?? [];
+  // 封面图（attached_pic）不是视频轨，避免误判为视频素材
+  const video = streams.find(
+    (stream) => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1,
+  );
+  const audio = streams.find((stream) => stream.codec_type === 'audio');
+  const format = parsed.format ?? {};
+
+  const durationSec = Number(format.duration ?? video?.duration ?? audio?.duration ?? 0);
+  const durationMs = Number.isFinite(durationSec) ? Math.max(0, Math.round(durationSec * 1000)) : 0;
+
+  const kind = video ? 'video' : 'audio';
+  const bitrateRaw = Number(format.bit_rate ?? video?.bit_rate ?? 0);
+  const bitrateBps = Number.isFinite(bitrateRaw) && bitrateRaw > 0 ? bitrateRaw : undefined;
+
+  return {
+    kind,
+    durationMs,
+    width: video?.width,
+    height: video?.height,
+    fps: parseFfprobeRate(video?.avg_frame_rate) ?? parseFfprobeRate(video?.r_frame_rate),
+    codec: video?.codec_name ?? audio?.codec_name,
+    bitDepth: video ? parseFfprobeBitDepth(video.pix_fmt) : undefined,
+    hdr: video ? parseFfprobeHdr(video) : undefined,
+    bitrateBps,
+    hasAudio: Boolean(audio),
+  };
+}
+
 export interface CompatibilityResult {
   ok: boolean;
   /** 拒绝原因（ok=false 时必有） */
@@ -43,19 +127,6 @@ export interface CompatibilityResult {
 export function is4kResolution(width?: number, height?: number): boolean {
   if (!width || !height) return false;
   return Math.max(width, height) >= 3840 || Math.min(width, height) >= 2160;
-}
-
-/** 依据文件扩展名判断预期类型，用于选择 ffprobe 关注流 */
-export function guessKindByExtension(fileName: string): MediaKind {
-  const lower = fileName.toLowerCase();
-  const audioOnly = ['.mp3', '.wav', '.m4a', '.aac'];
-  return audioOnly.some((ext) => lower.endsWith(ext)) ? 'audio' : 'video';
-}
-
-/** 文件扩展名是否在支持列表内（仅做前置提示，最终以 ffprobe 结果为准） */
-export function isSupportedExtension(fileName: string): boolean {
-  const lower = fileName.toLowerCase();
-  return SUPPORTED_MEDIA_EXTENSIONS.some((ext) => lower.endsWith(ext));
 }
 
 const SIZE_UNITS = ['B', 'KB', 'MB', 'GB', 'TB'];

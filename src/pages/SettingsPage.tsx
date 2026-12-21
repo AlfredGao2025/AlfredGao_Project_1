@@ -317,6 +317,19 @@ export default function SettingsPage() {
       </section>
 
       <section className="panel">
+        <h2 className="panel-title">本地与隐私</h2>
+        <ul className="plain-list">
+          <li>素材探测、预览、语音识别、翻译与导出全部在本机完成；不上传素材、字幕或项目，不使用云端 API / API Key。</li>
+          <li>联网只发生在你主动下载模型时；也可“导入本地模型”完全离线使用。模型不内置，删除模型不影响项目与字幕。</li>
+          <li>V1 不提供撤销/重做、云同步、账号登录与自动更新；删除项目/片段/字幕/模型均有二次确认。</li>
+        </ul>
+        <p className="hint">
+          许可：FFmpeg（含 libx264，GPL）、whisper.cpp（MIT）、Whisper 模型（MIT）、Opus-MT（CC-BY-4.0）、Noto Sans SC（OFL）。
+          本项目定位个人自用，不分发安装包、源码或项目文件。
+        </p>
+      </section>
+
+      <section className="panel">
         <h2 className="panel-title">存储与缓存</h2>
         <ul className="plain-list">
           <li>项目文件：单个 UTF-8 JSON（.qjproj），自动保存 + 1 个备份，删除前确认（V1 不提供撤销）。</li>

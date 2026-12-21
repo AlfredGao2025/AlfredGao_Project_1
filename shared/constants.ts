@@ -41,19 +41,6 @@ export const AUDIO = {
   maxFadeMs: 5000,
 } as const;
 
-/** 支持导入的扩展名（MED-01：MP4/MOV/M4V 视频，MP3/WAV/M4A 音频） */
-export const SUPPORTED_MEDIA_EXTENSIONS = [
-  '.mp4',
-  '.mov',
-  '.m4v',
-  '.mkv',
-  '.webm',
-  '.mp3',
-  '.wav',
-  '.m4a',
-  '.aac',
-] as const;
-
 /** 默认项目级字幕样式：Noto Sans SC / 48px@1080p / 白字黑描边 3px / 底部 / 背景条开启 */
 export const DEFAULT_SUBTITLE_STYLE: SubtitleStyle = {
   fontSize: 48,

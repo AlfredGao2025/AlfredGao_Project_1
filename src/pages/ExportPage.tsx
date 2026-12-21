@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { DEFAULT_EXPORT_PRESET_ID, EXPORT_PRESETS, type ExportPresetId } from '@shared/constants';
+import { DEFAULT_EXPORT_PRESET_ID, EXPORT_PRESETS, LIMITS, type ExportPresetId } from '@shared/constants';
 import { projectDurationMs } from '@shared/project';
 import { formatBytes } from '@shared/media';
 import { hasUpscaleSource, sanitizeFileName } from '@shared/export';
@@ -332,6 +332,15 @@ export default function ExportPage() {
             {status === 'prechecking' ? '检查中…' : precheck?.allowed ? '可以导出' : '未通过'}
           </span>
         </div>
+
+        {durationMs > LIMITS.longProjectHintMs ? (
+          <div className="inline-warning">
+            <span>
+              长项目（{formatDuration(durationMs)}）：导出耗时与临时磁盘占用随时长增长（3 小时 1080p 成片约
+              9–13GB、4K 约 20–50GB）；导出中可随时取消，取消会清理临时文件。
+            </span>
+          </div>
+        ) : null}
 
         <dl className="kv kv-wide">
           <div>

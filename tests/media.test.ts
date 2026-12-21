@@ -4,9 +4,8 @@ import {
   evaluateCompatibility,
   exceedsFileLimit,
   formatBytes,
-  guessKindByExtension,
   is4kResolution,
-  isSupportedExtension,
+  parseFfprobeJson,
 } from '../shared/media';
 
 describe('编码/位深/HDR 兼容性（MED-07）', () => {
@@ -104,6 +103,102 @@ describe('编码/位深/HDR 兼容性（MED-07）', () => {
   });
 });
 
+describe('ffprobe 输出解析（真实探测统一口径）', () => {
+  const videoStream = (overrides: Record<string, unknown> = {}) => ({
+    codec_type: 'video',
+    codec_name: 'h264',
+    width: 3840,
+    height: 2160,
+    avg_frame_rate: '30/1',
+    pix_fmt: 'yuv420p',
+    ...overrides,
+  });
+
+  it('解析 4K H.264 8bit 视频（时长/帧率/码率/音轨）', () => {
+    const probe = parseFfprobeJson(
+      JSON.stringify({
+        streams: [videoStream(), { codec_type: 'audio', codec_name: 'aac' }],
+        format: { duration: '12.500000', bit_rate: '7500000' },
+      }),
+    );
+    expect(probe).toMatchObject({
+      kind: 'video',
+      durationMs: 12_500,
+      width: 3840,
+      height: 2160,
+      fps: 30,
+      codec: 'h264',
+      bitDepth: 8,
+      hdr: false,
+      bitrateBps: 7_500_000,
+      hasAudio: true,
+    });
+  });
+
+  it('解析非整数帧率 30000/1001', () => {
+    const probe = parseFfprobeJson(
+      JSON.stringify({
+        streams: [videoStream({ width: 1920, height: 1080, avg_frame_rate: '30000/1001' })],
+        format: { duration: '1.0' },
+      }),
+    );
+    expect(probe.fps).toBeCloseTo(29.97, 2);
+  });
+
+  it('识别 H.265 10bit（pix_fmt 推断位深）并按规则拒绝', () => {
+    const probe = parseFfprobeJson(
+      JSON.stringify({
+        streams: [videoStream({ codec_name: 'hevc', pix_fmt: 'yuv420p10le' })],
+        format: { duration: '5.0' },
+      }),
+    );
+    expect(probe.bitDepth).toBe(10);
+    const compatibility = evaluateCompatibility(probe);
+    expect(compatibility.ok).toBe(false);
+    expect(compatibility.reason).toContain('10bit');
+  });
+
+  it('识别 HDR（PQ 传输特性 / BT.2020 色域）', () => {
+    for (const color of [
+      { color_transfer: 'smpte2084' },
+      { color_primaries: 'bt2020' },
+      { color_transfer: 'arib-std-b67' },
+    ]) {
+      const probe = parseFfprobeJson(
+        JSON.stringify({ streams: [videoStream(color)], format: { duration: '5.0' } }),
+      );
+      expect(probe.hdr).toBe(true);
+      expect(evaluateCompatibility(probe).ok).toBe(false);
+    }
+  });
+
+  it('纯音频按音频素材处理，忽略封面图流', () => {
+    const audioOnly = parseFfprobeJson(
+      JSON.stringify({
+        streams: [{ codec_type: 'audio', codec_name: 'mp3', duration: '8.0' }],
+        format: { bit_rate: '192000' },
+      }),
+    );
+    expect(audioOnly).toMatchObject({ kind: 'audio', durationMs: 8_000, codec: 'mp3' });
+
+    const withCover = parseFfprobeJson(
+      JSON.stringify({
+        streams: [
+          { codec_type: 'video', codec_name: 'mjpeg', disposition: { attached_pic: 1 } },
+          { codec_type: 'audio', codec_name: 'aac', duration: '3.0' },
+        ],
+        format: { duration: '3.0' },
+      }),
+    );
+    expect(withCover.kind).toBe('audio');
+    expect(withCover.codec).toBe('aac');
+  });
+
+  it('非法 JSON 给出可读错误', () => {
+    expect(() => parseFfprobeJson('not-json')).toThrow('无法解析 ffprobe 输出');
+  });
+});
+
 describe('上限与估算提示', () => {
   it('10GB 文件上限：等于上限允许，超出 1 字节阻止', () => {
     const max = 10 * 1024 * 1024 * 1024;
@@ -120,12 +215,5 @@ describe('上限与估算提示', () => {
     expect(is4kResolution(3840, 2160)).toBe(true);
     expect(is4kResolution(1920, 1080)).toBe(false);
     expect(formatBytes(10 * 1024 * 1024 * 1024)).toBe('10.0 GB');
-  });
-
-  it('扩展名判定音频与支持范围', () => {
-    expect(guessKindByExtension('a.MP3')).toBe('audio');
-    expect(guessKindByExtension('b.mov')).toBe('video');
-    expect(isSupportedExtension('c.MP4')).toBe(true);
-    expect(isSupportedExtension('d.txt')).toBe(false);
   });
 });

@@ -54,6 +54,10 @@ export const IPC_CHANNELS = {
   translateClear: 'translate:clear',
   translateEvent: 'translate:event',
   translateRetranslate: 'translate:retranslate',
+  tasksList: 'tasks:list',
+  tasksCancel: 'tasks:cancel',
+  tasksDismiss: 'tasks:dismiss',
+  tasksEvent: 'tasks:event',
 } as const;
 
 /** 字幕字体检测结果（ASS 与预览共用字体名） */
@@ -220,6 +224,8 @@ export interface ExportProgressEvent {
   /** 0–100 */
   progress: number;
   outTimeMs: number;
+  /** 项目总时长（进度分母与任务中心展示用） */
+  totalMs?: number;
   /** FFmpeg 输出的实时倍率 */
   speed?: number;
   /** 预计剩余（ms，未知为 null） */
@@ -497,6 +503,44 @@ export interface RetranslateSubtitleResult {
   engine: TranslationEngineId;
 }
 
+// ---------- M5 统一任务中心（QA-06） ----------
+
+/** 纳入统一任务管理器的长任务类型 */
+export type TaskKind = 'export' | 'asr' | 'translate' | 'model-download' | 'preview-copy';
+
+export type TaskState = 'running' | 'done' | 'failed' | 'canceled';
+
+/**
+ * 统一任务快照：把导出/识别/翻译/模型下载/预览副本的
+ * 阶段、分片或批次、out_time、speed、进度与预计剩余收敛为同一形状。
+ */
+export interface TaskSnapshot {
+  id: string;
+  kind: TaskKind;
+  label: string;
+  state: TaskState;
+  /** 阶段文案（准备/提取音频/识别中/合成中/封装中…） */
+  stage?: string;
+  /** 0–100 */
+  progress: number;
+  /** 分片/批次/片段等补充说明 */
+  detail?: string;
+  outTimeMs?: number;
+  totalMs?: number;
+  speed?: number;
+  etaMs?: number | null;
+  message?: string;
+  error?: string;
+  outputPath?: string;
+  sizeBytes?: number;
+  startedAt: string;
+  updatedAt: string;
+  /** 是否支持取消（运行中且实现了取消入口） */
+  cancellable: boolean;
+  /** 已发出取消请求，等待子进程退出 */
+  canceling: boolean;
+}
+
 /** preload 暴露给渲染进程的 API */
 export interface QingJianApi {
   getAppInfo(): Promise<AppInfo>;
@@ -571,6 +615,14 @@ export interface QingJianApi {
   onTranslationEvent(callback: (event: TranslationProgressEvent) => void): () => void;
   /** 单条重新翻译（原文只读，仅更新该条译文） */
   retranslateSubtitle(request: RetranslateSubtitleRequest): Promise<RetranslateSubtitleResult>;
+  /** 统一任务中心：当前与最近的长任务快照 */
+  listTasks(): Promise<TaskSnapshot[]>;
+  /** 统一取消入口：按任务 id 分发到导出/识别/翻译/下载/预览副本 */
+  cancelTask(id: string): Promise<void>;
+  /** 关闭已结束任务（运行中的任务不可关闭） */
+  dismissTask(id: string): Promise<void>;
+  /** 订阅任务快照变化，返回取消订阅函数 */
+  onTasksEvent(callback: (tasks: TaskSnapshot[]) => void): () => void;
 }
 
 /** app-media:// 自定义协议名 */

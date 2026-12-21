@@ -4,6 +4,7 @@ import { mkdir, readdir, rm, stat } from 'node:fs/promises';
 import { join } from 'node:path';
 import { app } from 'electron';
 import type { ProbeInfo } from '../../shared/media';
+import { parseFfprobeJson } from '../../shared/media';
 
 /**
  * FFmpeg / ffprobe 封装（MED-01 / MED-02 / MED-06）
@@ -74,50 +75,6 @@ export async function isFfprobeAvailable(): Promise<boolean> {
   }
 }
 
-/** 解析 ffprobe 的帧率字符串，例如 `30000/1001` */
-function parseRate(value?: string): number | undefined {
-  if (!value) return undefined;
-  const [num, den] = value.split('/').map(Number);
-  if (!Number.isFinite(num) || !Number.isFinite(den) || den === 0) return undefined;
-  return num / den;
-}
-
-/** 从 pix_fmt 推断位深（10bit / 12bit 会在 MED-07 被拒绝） */
-function parseBitDepth(pixFmt?: string): number {
-  if (!pixFmt) return 8;
-  if (/p10|10le|10be|p010/.test(pixFmt)) return 10;
-  if (/p12|12le|12be|p012/.test(pixFmt)) return 12;
-  return 8;
-}
-
-/** HDR 判定：PQ / HLG 传输特性或 BT.2020 色域 */
-function parseHdr(stream: Record<string, unknown>): boolean {
-  const transfer = String(stream.color_transfer ?? '');
-  const primaries = String(stream.color_primaries ?? '');
-  return ['smpte2084', 'arib-std-b67'].includes(transfer) || primaries === 'bt2020';
-}
-
-interface FfprobeStream {
-  codec_type?: string;
-  codec_name?: string;
-  width?: number;
-  height?: number;
-  avg_frame_rate?: string;
-  r_frame_rate?: string;
-  pix_fmt?: string;
-  color_transfer?: string;
-  color_primaries?: string;
-  duration?: string;
-  bit_rate?: string;
-  disposition?: { attached_pic?: number };
-  [key: string]: unknown;
-}
-
-interface FfprobeOutput {
-  streams?: FfprobeStream[];
-  format?: { duration?: string; bit_rate?: string };
-}
-
 /** ffprobe 探测单个文件，返回统一单位（ms / bps）的元信息 */
 export async function probeMedia(filePath: string): Promise<ProbeInfo> {
   const { stdout } = await run(
@@ -125,40 +82,8 @@ export async function probeMedia(filePath: string): Promise<ProbeInfo> {
     ['-v', 'error', '-print_format', 'json', '-show_format', '-show_streams', filePath],
     FFPROBE_TIMEOUT_MS,
   );
-
-  let parsed: FfprobeOutput;
-  try {
-    parsed = JSON.parse(stdout) as FfprobeOutput;
-  } catch {
-    throw new Error('无法解析 ffprobe 输出');
-  }
-
-  const streams = parsed.streams ?? [];
-  const video = streams.find(
-    (stream) => stream.codec_type === 'video' && stream.disposition?.attached_pic !== 1,
-  );
-  const audio = streams.find((stream) => stream.codec_type === 'audio');
-  const format = parsed.format ?? {};
-
-  const durationSec = Number(format.duration ?? video?.duration ?? audio?.duration ?? 0);
-  const durationMs = Number.isFinite(durationSec) ? Math.max(0, Math.round(durationSec * 1000)) : 0;
-
-  const kind = video ? 'video' : 'audio';
-  const bitrateRaw = Number(format.bit_rate ?? video?.bit_rate ?? 0);
-  const bitrateBps = Number.isFinite(bitrateRaw) && bitrateRaw > 0 ? bitrateRaw : undefined;
-
-  return {
-    kind,
-    durationMs,
-    width: video?.width,
-    height: video?.height,
-    fps: parseRate(video?.avg_frame_rate) ?? parseRate(video?.r_frame_rate),
-    codec: video?.codec_name ?? audio?.codec_name,
-    bitDepth: video ? parseBitDepth(video.pix_fmt) : undefined,
-    hdr: video ? parseHdr(video) : undefined,
-    bitrateBps,
-    hasAudio: Boolean(audio),
-  };
+  // 解析逻辑放在 shared/media.ts，便于单元测试覆盖 4K/10bit/HDR/60fps 判定
+  return parseFfprobeJson(stdout);
 }
 
 /** 缓存子目录（缩略图 / 波形），随缓存目录一起可清理 */

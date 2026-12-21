@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom';
 import { APP_NAME } from '@shared/constants';
-import ExportDock from './ExportDock';
+import TaskDock from './TaskDock';
 
 const NAV_ITEMS = [
   { to: '/', label: '首页', hint: '项目与状态', end: true },
@@ -39,9 +39,9 @@ export default function AppShell() {
         </nav>
 
         <div className="sidebar-bottom">
-          <ExportDock />
+          <TaskDock />
           <div className="sidebar-footer">
-            <span className="tag">M4 翻译校对</span>
+            <span className="tag">M5 打磨</span>
             <span className="muted">v0.1.0</span>
           </div>
         </div>

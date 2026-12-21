@@ -26,6 +26,7 @@ import type {
 import type { ProjectFile } from '../../shared/types';
 import { detectSubtitleFont, hasCjkText } from './fonts';
 import { ffmpegPath, probeMedia } from './media';
+import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
 /**
  * 导出管线（EXP-01/02/03/04/05/06）
@@ -441,7 +442,7 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
     args.push('-filter_complex_script', filterPath);
     args.push(...plan.outputArgs);
 
-    const child = spawn(ffmpegPath(), args, { windowsHide: true });
+    const child = spawn(ffmpegPath(), args, longTaskSpawnOptions());
     const job: ExportJob = {
       id: jobId,
       child,
@@ -467,13 +468,20 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
       startedAt: new Date().toISOString(),
     });
 
-    emit({ jobId, stage: 'preparing', progress: 0, outTimeMs: 0, outputPath: request.outputPath });
+    emit({
+      jobId,
+      stage: 'preparing',
+      progress: 0,
+      outTimeMs: 0,
+      totalMs: durationMs,
+      outputPath: request.outputPath,
+    });
     attachExportListeners(job);
     return { jobId, outputPath: request.outputPath };
   } catch (error) {
-    // 启动阶段失败：终止已 spawn 的子进程并清理临时文件，避免留下后台任务
+    // 启动阶段失败：终止已 spawn 的子进程树并清理临时文件，避免留下后台任务
     if (activeJob?.id === jobId) {
-      activeJob.child.kill('SIGKILL');
+      killProcessTree(activeJob.child, 'SIGKILL');
       activeJob = null;
     }
     await removeLedger(jobId).catch(() => undefined);
@@ -523,6 +531,7 @@ function attachExportListeners(job: ExportJob): void {
       stage,
       progress,
       outTimeMs: Math.min(outTimeMs, job.durationMs),
+      totalMs: job.durationMs,
       speed,
       etaMs: speed && !ended ? Math.max(0, Math.round((job.durationMs - outTimeMs) / speed)) : null,
       outputPath,
@@ -552,6 +561,7 @@ function attachExportListeners(job: ExportJob): void {
           stage: 'finalizing',
           progress: 0,
           outTimeMs: 0,
+          totalMs: job.durationMs,
           outputPath: job.outputPath,
           done: true,
           canceled: true,
@@ -567,6 +577,7 @@ function attachExportListeners(job: ExportJob): void {
           stage: 'finalizing',
           progress: 0,
           outTimeMs: 0,
+          totalMs: job.durationMs,
           outputPath: job.outputPath,
           done: true,
           error: `导出失败（FFmpeg 退出码 ${code ?? 'null'}）${detail ? `：${detail}` : ''}`,
@@ -591,6 +602,7 @@ function attachExportListeners(job: ExportJob): void {
           stage: 'finalizing',
           progress: 100,
           outTimeMs: job.durationMs,
+          totalMs: job.durationMs,
           outputPath: job.outputPath,
           sizeBytes: info.size,
           durationMs: outputDurationMs,
@@ -603,6 +615,7 @@ function attachExportListeners(job: ExportJob): void {
           stage: 'finalizing',
           progress: 0,
           outTimeMs: 0,
+          totalMs: job.durationMs,
           outputPath: job.outputPath,
           done: true,
           error: `封装失败：${String(error)}`,
@@ -629,20 +642,21 @@ async function finishWithFailure(job: ExportJob, message: string): Promise<void>
     stage: 'finalizing',
     progress: 0,
     outTimeMs: 0,
+    totalMs: job.durationMs,
     outputPath: job.outputPath,
     done: true,
     error: message,
   });
 }
 
-/** 取消导出：杀进程、清理 `.part` 与 ASS */
+/** 取消导出：杀进程树、清理 `.part` 与 ASS */
 export async function cancelExport(jobId: string): Promise<void> {
   const job = activeJob;
   if (!job || job.id !== jobId) return;
   job.canceled = true;
-  job.child.kill('SIGTERM');
+  killProcessTree(job.child, 'SIGTERM');
   const timer = setTimeout(() => {
-    if (activeJob?.id === jobId) job.child.kill('SIGKILL');
+    if (activeJob?.id === jobId) killProcessTree(job.child, 'SIGKILL');
   }, 2000);
   timer.unref?.();
 }
@@ -671,7 +685,7 @@ export async function cleanupExportResidue(): Promise<void> {
 export function cancelAllExports(): void {
   if (!activeJob) return;
   activeJob.canceled = true;
-  activeJob.child.kill('SIGKILL');
+  killProcessTree(activeJob.child, 'SIGKILL');
   activeJob = null;
 }
 

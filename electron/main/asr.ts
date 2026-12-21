@@ -25,6 +25,7 @@ import type { MediaAsset, ProjectFile } from '../../shared/types';
 import { ffmpegPath } from './media';
 import { isModelReady, isWhisperAvailable, modelFilePath, whisperBinary } from './models';
 import { claimTask, releaseTask } from './task-gate';
+import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
 /**
  * 本地语音识别任务（ASR-03 / ASR-05）
@@ -217,7 +218,7 @@ function extractChunk(
       'wav',
       outPath,
     ];
-    const child = spawn(ffmpegPath(), args, { windowsHide: true });
+    const child = spawn(ffmpegPath(), args, longTaskSpawnOptions());
     job.child = child;
     let stderr = '';
     child.stderr?.setEncoding('utf8');
@@ -279,7 +280,7 @@ async function runWhisperChunk(
   ];
 
   await new Promise<void>((resolve, reject) => {
-    const child = spawn(whisperBinary(), args, { windowsHide: true });
+    const child = spawn(whisperBinary(), args, longTaskSpawnOptions());
     job.child = child;
     let stderr = '';
     child.stderr?.setEncoding('utf8');
@@ -661,9 +662,9 @@ export function cancelAsr(jobId: string): void {
   const job = activeJob;
   if (!job || job.id !== jobId) return;
   job.canceled = true;
-  job.child?.kill('SIGTERM');
+  killProcessTree(job.child, 'SIGTERM');
   const timer = setTimeout(() => {
-    if (activeJob?.id === jobId) job.child?.kill('SIGKILL');
+    if (activeJob?.id === jobId) killProcessTree(job.child, 'SIGKILL');
   }, 1500);
   timer.unref?.();
 }
@@ -672,7 +673,7 @@ export function cancelAsr(jobId: string): void {
 export function cancelAllAsr(): void {
   if (!activeJob) return;
   activeJob.canceled = true;
-  activeJob.child?.kill('SIGKILL');
+  killProcessTree(activeJob.child, 'SIGKILL');
   activeJob = null;
 }
 
