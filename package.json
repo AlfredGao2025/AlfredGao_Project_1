@@ -21,7 +21,9 @@
     "test": "vitest run",
     "preview": "vite preview --port 4173 --strictPort",
     "pack": "npm run build && electron-builder --dir",
-    "dist": "npm run build && electron-builder"
+    "dist": "npm run build && electron-builder",
+    "pack:win": "npm run build && electron-builder --win nsis portable --x64",
+    "pack:mac": "npm run build && electron-builder --mac dmg zip"
   },
   "dependencies": {
     "react": "^19.1.10",

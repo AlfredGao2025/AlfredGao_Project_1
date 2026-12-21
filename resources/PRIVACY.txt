@@ -1,0 +1,34 @@
+轻剪（QingJian）隐私与第三方许可说明
+======================================
+
+一、隐私与数据边界
+1. 素材探测（ffprobe）、缩略图/波形/首帧 poster、预览、语音识别、字幕翻译与导出全部在本机完成。
+2. 不调用云端 API、不需要账号与 API Key、不上传素材、字幕、项目文件或识别/翻译文本。
+3. 应用只在以下情况访问网络：
+   - 用户主动在设置页/智能字幕弹窗点击“下载模型”时访问 QINGJIAN_MODEL_BASE_URL 指定的下载源；
+   - 用户通过系统浏览器主动打开外部链接（本应用不内置任何外链）。
+   不下载模型时应用可完全离线使用（通过“导入本地模型”离线安装）。
+4. 本地数据位置（Electron userData 目录，Linux 为 ~/.config/qingjian）：
+   - projects/：项目 .qjproj 与 1 个 .bak 备份
+   - cache/：缩略图、波形、预览副本、poster、ASR/翻译检查点、导出残留账本
+   - models/：用户下载或导入的模型与 manifest（体积/SHA-256）
+   卸载或删除该目录会清除这些本地数据；原始素材文件不受影响。
+5. 应用不包含统计、埋点、崩溃上报或自动更新组件。
+
+二、第三方组件与许可
+- Electron / Chromium：MIT 及 BSD 类许可
+- React、React Router、Vite 等前端依赖：MIT
+- FFmpeg / ffprobe / libx264：FFmpeg 为 LGPL/GPL（取决于构建），libx264 为 GPL；安装包不内置二进制时使用用户系统安装的版本
+- whisper.cpp：MIT；Whisper 模型：MIT
+- Opus-MT（Helsinki-NLP）：CC-BY-4.0；CTranslate2 运行时：MIT
+- Noto Sans SC：SIL Open Font License 1.1
+
+三、使用边界
+本项目定位个人自用，不分发安装包、源码或项目文件；一旦对外分发，需要重新评估许可与合规。
+H.264 专利：个人非商业使用实际风险低，本说明不构成法律意见。
+
+四、已知限制（摘要）
+- 导出固定 16:9 / 30fps；1080p 默认，4K30 可选（仅 H.264 8bit + AAC）。
+- 单项目 ≤180 分钟、单文件 ≤10GB；不支持 10bit/HDR 与 60fps 时间线。
+- V1 不提供撤销/重做、多轨/画中画、转场、软字幕封装、云同步。
+- Windows/macOS 安装包未签名/未公证，首次打开可能出现系统安全提示。

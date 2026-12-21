@@ -16,6 +16,9 @@ extraResources:
     to: bin
     filter:
       - '**/*'
+  # 隐私与第三方许可说明：打包后位于 resources/PRIVACY.txt，用户可直接查看
+  - from: resources/PRIVACY.txt
+    to: PRIVACY.txt
 
 win:
   target:

@@ -1,0 +1,76 @@
+name: 构建安装包
+
+# 用途：在对应系统上产出 Windows / macOS 安装包（本仓库开发环境为 Linux，无法本地构建 macOS dmg）。
+# 手动触发即可；不打 tag 也可以运行。
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'v*'
+
+permissions:
+  contents: read
+
+env:
+  # 中国大陆网络下加速 Electron / electron-builder 工具下载（可按需删除）
+  ELECTRON_MIRROR: https://npmmirror.com/mirrors/electron/
+  ELECTRON_BUILDER_BINARIES_MIRROR: https://npmmirror.com/mirrors/electron-builder-binaries/
+
+jobs:
+  windows:
+    name: Windows NSIS + portable
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # 未签名：electron-builder.yml 未配置证书，安装时会出现 SmartScreen 提示
+      - run: npx electron-builder --win nsis portable --x64 --publish never
+      - name: 生成 SHA-256
+        shell: pwsh
+        run: |
+          Get-ChildItem release -Include *.exe -File | ForEach-Object {
+            $hash = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$hash  $($_.Name)" | Out-File -Append -Encoding utf8 release/SHA256SUMS.txt
+          }
+          Get-Content release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qingjian-windows
+          path: |
+            release/*.exe
+            release/SHA256SUMS.txt
+          if-no-files-found: error
+
+  macos:
+    name: macOS dmg + zip（未签名）
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm test
+      - run: npm run build
+      # identity: null → 不签名、不公证；首次打开需右键“打开”或在系统设置中允许
+      # 同时产出 arm64 与 x64，分别在 Apple Silicon 与 Intel 上可用
+      - run: npx electron-builder --mac dmg zip --x64 --arm64 --publish never
+      - name: 生成 SHA-256
+        run: |
+          cd release
+          shasum -a 256 *.dmg *.zip 2>/dev/null | tee SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: qingjian-macos
+          path: |
+            release/*.dmg
+            release/*.zip
+            release/SHA256SUMS.txt
+          if-no-files-found: error
