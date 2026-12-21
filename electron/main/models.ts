@@ -340,7 +340,8 @@ function commandAvailable(bin: string): Promise<boolean> {
         return;
       }
       const code = (error as NodeJS.ErrnoException).code;
-      resolve(code !== 'ENOENT');
+      // ENOEXEC：二进制不属于当前平台（例如 Linux 上放了 Windows 的 whisper-cli.exe），视为不可用
+      resolve(code !== 'ENOENT' && code !== 'ENOEXEC');
     });
   });
 }

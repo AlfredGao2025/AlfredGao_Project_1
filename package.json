@@ -23,6 +23,7 @@
     "pack": "npm run build && electron-builder --dir",
     "dist": "npm run build && electron-builder",
     "fetch:models": "node scripts/fetch-models.mjs",
+    "fetch:binaries": "node scripts/fetch-binaries.mjs",
     "pack:win": "npm run build && electron-builder --win nsis portable --x64"
   },
   "dependencies": {

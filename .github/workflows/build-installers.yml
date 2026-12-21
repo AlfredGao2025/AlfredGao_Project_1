@@ -31,6 +31,12 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
+      # sidecar 二进制：FFmpeg 9.1 static + whisper.cpp v1.8.2 + VC 运行库，按固定 SHA-256 校验
+      - name: 准备 sidecar 二进制
+        shell: pwsh
+        run: |
+          node scripts/fetch-binaries.mjs
+          Get-ChildItem resources/bin -File | Select-Object Name, Length
       # 内置模型：下载并按 SHA-256 校验（Opus 可经 QINGJIAN_OPUS_MODEL_URL 提供）
       - name: 准备内置模型
         shell: pwsh

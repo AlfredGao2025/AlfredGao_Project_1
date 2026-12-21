@@ -20,8 +20,13 @@
 二、第三方组件与许可
 - Electron / Chromium：MIT 及 BSD 类许可
 - React、React Router、Vite 等前端依赖：MIT
-- FFmpeg / ffprobe / libx264：FFmpeg 为 LGPL/GPL（取决于构建），libx264 为 GPL；安装包不内置二进制时使用用户系统安装的版本
-- whisper.cpp：MIT
+- FFmpeg / ffprobe：安装包内置 gyan.dev 的 FFmpeg 9.1-essentials static x64 构建（GPL v3，
+  含 libx264 等 GPL 组件，源码对应 FFmpeg commit 74e4393595）；以独立可执行文件调用，未修改。
+  文件 SHA-256 与来源见 resources\bin\README.txt。
+- whisper.cpp：安装包内置官方 v1.8.2 Windows x64 预编译 whisper-cli.exe 与 whisper.dll / ggml*.dll（MIT，
+  https://github.com/ggml-org/whisper.cpp）
+- Microsoft Visual C++ 2015-2022 运行库（msvcp140.dll / vcruntime140.dll / vcruntime140_1.dll，14.44.35211.0）：
+  从微软官方 vc_redist.x64.exe 提取，按 Microsoft 再分发条款随应用做 app-local 部署
 - Whisper 模型（安装包内置 ggml-small-q5_1.bin，190,085,487 字节，SHA-256 见
   resources/models/SHA256SUMS.txt）：OpenAI Whisper，MIT；文件来自 ggerganov/whisper.cpp 官方发布
 - Opus-MT：CC-BY-4.0；CTranslate2 运行时：MIT
@@ -41,6 +46,6 @@ H.264 专利：个人非商业使用实际风险低，本说明不构成法律�
 - 单项目 ≤180 分钟、单文件 ≤10GB；不支持 10bit/HDR 与 60fps 时间线。
 - V1 不提供撤销/重做、多轨/画中画、转场、软字幕封装、云同步。
 - Windows 安装包未签名，首次运行可能出现 SmartScreen 提示（选择“更多信息 → 仍要运行”）。
-- 安装包内置模型，但不内置 whisper.cpp 与 CTranslate2 运行时：未配置 QINGJIAN_WHISPER /
-  QINGJIAN_OPUS_RUNNER 时，界面会提示“未检测到引擎”，可用演示引擎跑通流程；
-  也可把 whisper-cli.exe 放入安装目录 resources/bin 后重启应用。
+- 安装包内置模型与 whisper.cpp（resources\bin），但**不内置 CTranslate2 翻译运行时**：
+  未配置 QINGJIAN_OPUS_RUNNER 时翻译会标注“未检测到 Opus-MT 运行时”，可改用演示引擎；
+  识别可直接使用内置 whisper-cli.exe + ASR small 模型。

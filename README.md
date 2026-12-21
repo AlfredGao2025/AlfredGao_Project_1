@@ -112,7 +112,7 @@ ELECTRON_MIRROR=https://npmmirror.com/mirrors/electron/ npm install
 导入素材时主进程会调用 ffprobe 探测、ffmpeg 生成缩略图与波形图。查找顺序：
 
 1. 环境变量 `QINGJIAN_FFPROBE` / `QINGJIAN_FFMPEG` 指定的绝对路径；
-2. 打包后 `resources/bin/ffprobe|ffmpeg`（可选 sidecar 目录）；
+2. 打包后 `resources/bin/ffprobe|ffmpeg`（Windows 安装包已内置，含 whisper-cli）；
 3. 系统 `PATH` 中的 `ffprobe` / `ffmpeg`。
 
 设置页会显示 ffprobe 是否可用。Linux 可直接 `sudo apt install ffmpeg`；Windows/macOS 可安装官方发行版后把可执行文件目录加入 PATH。未安装时导入会提示“无法解析媒体信息”，不影响项目打开与已有素材的剪辑。
@@ -164,12 +164,13 @@ npm run test
 | `npm run build:electron` | 主进程 `tsc` + preload `esbuild --bundle` |
 | `npm run test` | Vitest 运行 `tests/` 下用例 |
 | `npm run preview` | `vite preview` 预览构建后的界面（浏览器环境） |
+| `npm run fetch:binaries` | 按固定 SHA-256 下载/解压 sidecar 二进制到 `resources/bin`（FFmpeg、whisper.cpp、VC 运行库） |
 | `npm run fetch:models` | 按固定 SHA-256 下载内置模型到 `resources/models`（可复现构建） |
 | `npm run pack` | 构建后用 electron-builder 产出免安装目录（`release/`） |
 | `npm run pack:win` | 构建后产出 Windows NSIS + portable 安装包（`release/`） |
 | `npm run dist` | 构建后按 `electron-builder.yml` 的 `win` 目标打包 |
 
-## Windows 安装包（内置模型）
+## Windows 安装包（内置模型与运行时）
 
 范围：**只做 Windows**（NSIS 安装包 + portable 免安装版）；macOS 的 dmg/zip 与对应打包脚本、CI job 已在本分支移除，不再产出。基线为 `main` 的 `6ada2a5` + 本分支打包改动。
 
@@ -177,10 +178,13 @@ npm run test
 # 1. 安装依赖
 npm install
 
-# 2. 下载内置模型（约 260MB，按固定 SHA-256 校验；已存在则跳过）
+# 2. 下载 sidecar 二进制（FFmpeg 9.1 static + whisper.cpp v1.8.2 + VC 运行库，约 214MB，按固定 SHA-256 校验）
+node scripts/fetch-binaries.mjs
+
+# 3. 下载内置模型（ASR small + Opus-MT int8，约 257MB，按固定 SHA-256 校验）
 node scripts/fetch-models.mjs
 
-# 3. 构建 + 打包（类型检查 → 渲染进程 → 主进程 → electron-builder）
+# 4. 构建 + 打包（Windows 上可同时出 NSIS 与 portable）
 npm run pack:win
 ```
 
@@ -188,51 +192,75 @@ npm run pack:win
 
 | 产物 | 说明 |
 | --- | --- |
-| `release/qingjian-0.1.0-win-x64-setup.exe` | NSIS 安装包（可选安装目录、非管理员安装） |
+| `release/qingjian-0.1.0-win-x64-setup.exe` | NSIS 安装包（可选安装目录、非管理员安装、带卸载器） |
 | `release/qingjian-0.1.0-win-x64-portable.exe` | 免安装单文件版 |
-| `release/win-unpacked/` | 解包目录，便于核对包内资源 |
+| `release/win-unpacked/` | 解包目录，便于核对包内资源，也是安装后的实际体积 |
 
-- 包内资源：`resources/bin/`（可选 sidecar，本次未放入 ffmpeg/whisper-cli 二进制）、`resources/models/{ggml-small-q5_1.bin, opus-mt-int8.bin, SHA256SUMS.txt, README.txt}`、`resources/PRIVACY.txt`。
-- 体积口径：内置模型约 257MB（未压缩），Electron 运行时 + 前端资源约 90–100MB；portable 单文件实测体积与 SHA-256 见下节实测记录。
-- 模型来源与许可：whisper small 来自 `ggerganov/whisper.cpp` 官方发布（OpenAI Whisper，MIT）；Opus-MT 为 `Helsinki-NLP/opus-mt-en-zh` 的 CTranslate2 int8 转换版（**CC-BY-4.0**，署名与来源见 `resources/PRIVACY.txt` 与 `resources/models/README.txt`，模型主页 <https://huggingface.co/Helsinki-NLP/opus-mt-en-zh>）。
-- 构建环境要求：NSIS 目标在 Linux 上需要 wine，本开发环境无 root/无 wine，因此 NSIS 只能由 `.github/workflows/build-installers.yml`（`windows-latest`）产出；portable 可在 Linux 上交叉构建。
+- 包内资源：
+  - `resources/bin/`：`ffmpeg.exe` / `ffprobe.exe`（FFmpeg 9.1-essentials static x64，**GPLv3**）、`whisper-cli.exe` + `whisper.dll` + `ggml.dll` + `ggml-base.dll` + `ggml-cpu.dll`（whisper.cpp **v1.8.2** 官方 Windows x64，MIT）、`msvcp140.dll` / `vcruntime140.dll` / `vcruntime140_1.dll`（VC++ 2015-2022 14.44.35211.0，app-local 再分发），附 `README.txt`（版本/来源/许可/SHA-256）与 `SHA256SUMS.txt`。
+  - `resources/models/`：`ggml-small-q5_1.bin`、`opus-mt-int8.bin`、`README.txt`、`SHA256SUMS.txt`。
+  - `resources/PRIVACY.txt`。
+- 体积：sidecar 约 214MB + 内置模型约 257MB + Electron 运行时/前端约 100MB；解包目录实测 808MB，portable 约 375MiB、NSIS 约 395MiB（见实测记录）。
+- 模型来源与许可：whisper small 来自 `ggerganov/whisper.cpp` 官方发布（OpenAI Whisper，MIT）；Opus-MT 为 `Helsinki-NLP/opus-mt-en-zh` 的 CTranslate2 int8 转换版（**CC-BY-4.0**，署名见 `resources/PRIVACY.txt` 与 `resources/models/README.txt`，模型主页 <https://huggingface.co/Helsinki-NLP/opus-mt-en-zh>）。
+- 构建环境：Windows 上 `npm run pack:win` 同时产出 NSIS 与 portable；Linux/macOS 上 NSIS 需要 wine（本容器 wine 不可用，见下）。CI 为 `.github/workflows/build-installers.yml`（`windows-latest`：`npm test` → `fetch-binaries` → `fetch-models` → `electron-builder --win nsis portable`）。
 
 已知限制：
 
-- 安装包**未签名**，首次运行会触发 SmartScreen 提示；无自动更新。
-- 只内置模型文件，不内置 whisper.cpp 与 CTranslate2 运行时：未配置 `QINGJIAN_WHISPER` / `QINGJIAN_OPUS_RUNNER`（或未把 `whisper-cli.exe` 放进 `resources/bin`）时界面标注“未检测到引擎”，可改用演示引擎跑通流程。
-- Opus-MT 的公开 CTranslate2 int8 转换产物不存在，CI 里需通过仓库变量 `QINGJIAN_OPUS_MODEL_URL` 提供，否则流水线产物不含该内置模型（本地构建已内置真实文件）。
+- 安装包**未签名**，首次运行会触发 SmartScreen 提示（更多信息 → 仍要运行）；无自动更新。
+- **不内置 CTranslate2 翻译运行时**：翻译需设置 `QINGJIAN_OPUS_RUNNER`，否则界面标注“未检测到 Opus-MT 运行时”并用演示引擎；识别则可直接用内置 `whisper-cli.exe` + 内置 small 模型。
+- whisper.cpp 为官方 **v1.8.2** Windows 预编译（v1.9.6 无 Windows 资产；Linux 验收用的 v1.9.6 源码编译不适用于 Windows），CLI 调用参数一致，但未在真实 Windows 上跑过识别。
+- Opus-MT 没有公开的等价 CTranslate2 int8 转换产物，CI 需通过仓库变量 `QINGJIAN_OPUS_MODEL_URL` 提供，否则 CI 产物只内置 whisper small（本地构建已内置真实文件）。
 - 内置于安装包的模型只覆盖默认组合（small + Opus）；base/medium 仍需下载或导入。
+- 本容器无法执行 Windows 二进制、也无法运行 32 位 NSIS 桩：`ffmpeg.exe` / `whisper-cli.exe` 只做了 PE 架构（x86-64）与依赖 DLL 静态核对，NSIS 包未在本机安装验证。
 
 ### 实测构建记录（2026-12-21，Linux 交叉构建）
 
-环境：Linux（5 核 CPU、无 GPU、无 root、未安装 wine）、Node 22.23.4、electron 38.8.6、electron-builder 26.18.1；基线 `main` `6ada2a5` + 本分支。
+环境：Linux（5 核 CPU、无 GPU、无 root）、Node 22.23.4、electron 38.8.6、electron-builder 26.18.1；基线 `main` `6ada2a5` + 本分支。
 
 ```bash
 npm run build
-npx electron-builder --win portable --x64 --publish never   # 本环境可出 portable
-# NSIS 需 wine：npx electron-builder --win nsis portable --x64 会失败（见下）
+npx electron-builder --win portable --x64 --publish never
+# NSIS：本机 wine 无法运行 32 位安装桩，改用 electron-builder 自带纯 JS 卸载器提取路径
+QINGJIAN_NSIS_JS_UNINSTALLER=true npx electron-builder --win nsis --x64 --publish never
 ```
+
+> `QINGJIAN_NSIS_JS_UNINSTALLER` 是只存在于本机 `node_modules` 的临时开关（走 electron-builder 在 macOS Catalina 上用的 `UninstallerReader` 纯 JS 路径），没有提交；CI 在 Windows 上走正常 NSIS 流程。
 
 | 产物 | 体积 | SHA-256 |
 | --- | --- | --- |
-| `release/qingjian-0.1.0-win-x64-portable.exe` | 343,650,962 字节（约 328MiB） | `9a9a1485dbe67b7e8a6ad15220b478aec67a4a6d811538bdaea86bb97304f70e` |
-| `release/qingjian-0.1.0-win-x64-setup.exe`（NSIS） | 本环境未产出 | — |
-| `release/win-unpacked/`（解包目录，安装后大致体积） | 595MB | — |
+| `release/qingjian-0.1.0-win-x64-portable.exe` | 392,820,439 字节（约 375MiB） | `5fa4d48da81b9c9b8d4fd861cb1091553ec88bdbe3e90235bcae0de64e842ef7` |
+| `release/qingjian-0.1.0-win-x64-setup.exe`（NSIS） | 414,592,294 字节（约 395MiB） | `03f387ecdead2614a98064695dd0f4cf04645c0d168a9578528fb7dc0d4524cc` |
+| `release/win-unpacked/`（安装后大致体积） | 808MB | — |
+| `resources/bin/ffmpeg.exe` | 110,590,976 字节 | `ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07` |
+| `resources/bin/ffprobe.exe` | 110,374,912 字节 | `df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08` |
+| `resources/bin/whisper-cli.exe` | 481,280 字节 | `dc1648751878e91acb5cfaa69bd85cff64ede44497a108844ad9d4f106cb14e8` |
 | 内置模型 `ggml-small-q5_1.bin` | 190,085,487 字节 | `ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb` |
 | 内置模型 `opus-mt-int8.bin` | 79,567,635 字节 | `327584c20bb83c7e89d595bcfa30b6ef3771c10816f707e892c4bbb1f808a8fb` |
 
-包内核对（`release/win-unpacked/resources`）：`app.asar`、`PRIVACY.txt`（3596B）、`bin/README.txt`、`models/{ggml-small-q5_1.bin, opus-mt-int8.bin, README.txt, SHA256SUMS.txt}`、`elevate.exe`。
+包内核对（`release/win-unpacked/resources`）：`app.asar`、`PRIVACY.txt`、`models/{ggml-small-q5_1.bin, opus-mt-int8.bin, README.txt, SHA256SUMS.txt}`、`bin/{ffmpeg.exe, ffprobe.exe, whisper-cli.exe, whisper.dll, ggml*.dll, msvcp140.dll, vcruntime140*.dll, README.txt, SHA256SUMS.txt}`、`elevate.exe`。
 
 首启播种实测（`XDG_CONFIG_HOME` 指向空目录启动应用）：
 
 - 首次启动自动复制两个模型并写 `models/manifest.json`：`source=builtin`、`verified=true`、体积与 SHA-256 与内置记录一致；`models/builtin-seeded.json` 记录 `["asr-small","opus-mt-int8"]`。
 - 设置页“删除”后文件消失；**重启不会静默还原**（marker 生效）；调用“恢复内置”后文件重建，状态 `ready`、文案“安装包内置（已按内置 SHA-256 校验）”。
-- 界面核对（CDP + 截图）：设置页显示“安装包内置”徽标与“恢复内置”按钮，两个模型均为“已就绪”；播种不再发下载进度事件，侧栏任务中心不会出现假的“模型下载”条目。
+- 界面核对（CDP + 截图）：设置页显示“安装包内置”徽标与“恢复内置”按钮，两个模型均为“已就绪”；侧栏任务中心不会出现假的“模型下载”条目。
 
-体积口径修正：内置模型实测约 257MB（small q5_1 181MiB + Opus int8 76MiB），不是预估的 500MB，因此 portable 约 328MiB、安装后约 595MB；此前“约 800MB”的估计偏高。
+wine 与 NSIS 的三次尝试（均未成功运行安装桩）：
 
-NSIS 失败原因与结论：`electron-builder` 在非 Windows 上生成 NSIS 卸载程序需要调用 wine，本环境无 wine 且 apt 源不可用（无法安装），报错 `wine process failed ENOENT`；失败留下的半成品 `setup.exe`（约 185KB）已删除，不会作为产物提供。NSIS 安装包改由 `.github/workflows/build-installers.yml`（`windows-latest`，先 `npm test`、再 `node scripts/fetch-models.mjs`、最后 `electron-builder --win nsis portable`）产出；CI 需通过仓库变量 `QINGJIAN_OPUS_MODEL_URL` 提供 Opus 模型，否则产物只内置 whisper small。
+1. 无系统 wine，`--win nsis` 报 `spawn wine ENOENT`；
+2. 下载 Kron4ek wine 10.0 amd64：`wine` 为 32 位 ELF、缺 32 位 loader；`wine64` 可运行，但安装桩无输出挂起（`wine cmd /c echo` 也挂起，说明本容器 PE 执行环境不可用）；
+3. 换 `wine-10.0-amd64-wow64` 与 electron-builder 官方 `toolsets.wine=1.0.1`（wine 11）：前者安装桩挂起，后者报 `failed to load ntdll.dll error c0000135`。
+   结论：本容器无法通过 wine 生成/验证 NSIS 卸载器；改用 electron-builder 自带的纯 JS `UninstallerReader`（macOS Catalina 同款路径）提取卸载器后成功打包，产物体积 395MiB，含 `__uninstaller.exe` 载荷与 blockmap。
+
+Windows 运行步骤：
+
+1. 校验安装包：`Get-FileHash .\qingjian-0.1.0-win-x64-setup.exe -Algorithm SHA256`，与上表一致。
+2. 运行安装包（未签名 → SmartScreen 选“更多信息 → 仍要运行”），选择安装目录；或直接运行 portable 版（首次启动解压到临时目录，稍慢）。
+3. 首启会把 `resources\models` 的两个模型复制到 `%APPDATA%\qingjian\models` 并校验（约 257MB，需几秒磁盘时间）。
+4. 打开“设置 → 本地模型”，确认 ASR small 与 Opus-MT 为“已就绪 / 安装包内置”，引擎检测显示 whisper.cpp 可用（来自 `resources\bin`）；ffprobe 显示可用。
+5. 新建项目 → 导入视频（H.264/H.265 8bit SDR，≤10GB）→ 时间线剪辑 → 智能字幕“语音识别”（真实引擎，无需联网）。
+6. 翻译：默认无 CTranslate2 runner，需设置环境变量 `QINGJIAN_OPUS_RUNNER` 指向 runner，或勾选演示引擎。
+7. 导出 1080p 或 4K30（内置 ffmpeg 直接调用，无需系统安装 FFmpeg）。
 
 ## 当前已实现 / 未实现
 
@@ -302,7 +330,7 @@ NSIS 失败原因与结论：`electron-builder` 在非 Windows 上生成 NSIS �
   - 统一取消：按任务类型分发；导出删 `.part`/ASS/滤镜脚本，ASR/翻译保留检查点并删当前块 WAV，模型下载保留 `.part`，预览副本删 `.part`；取消/退出统一杀进程树（Windows `taskkill /T /F`、POSIX 负 PID 进程组）
   - 真实媒体探测统一 ffprobe：`shared/media.ts` 的 `parseFfprobeJson` 负责流选择、位深/HDR/帧率/码率解析；文件名与扩展名只用于展示和前置提示，不参与兼容性判定；新增 6 条解析单测（4K/10bit/HDR/29.97fps/封面图流/非法 JSON）
   - 长项目与 4K 提示复核：导出页在 >30 分钟时提示耗时/临时磁盘随时间增长（3 小时 1080p 约 9–13GB、4K 约 20–50GB）；导出预检文案补齐 4K 需 40–65GB、6–10 小时、内存 2–4GB/建议 16GB；编辑器/智能字幕提示沿用既有阈值
-  - 打包：`electron-builder.yml` 增加 `resources/bin` 可选二进制目录（打包后位于 `resources/bin`，主进程优先读取 whisper-cli），未放置时回退环境变量/PATH；`npm run pack` 产物含 `resources/bin`
+  - 打包：`electron-builder.yml` 增加 `resources/bin` sidecar 目录（打包后位于 `resources/bin`，主进程优先读取 ffmpeg/ffprobe/whisper-cli），未放置时回退环境变量/PATH；Windows 安装包已放入 FFmpeg 9.1 static、whisper.cpp v1.8.2 与 VC 运行库（`scripts/fetch-binaries.mjs` 按固定 SHA-256 准备）
   - 内置模型：Windows 安装包内置 ASR small（`ggml-small-q5_1.bin`，190,085,487 字节）与 Opus-MT int8（`opus-mt-int8.bin`，79,567,635 字节）；首启按内置 SHA-256 复制到 `models/` 并写 `manifest.json`（`source=builtin`），无需联网；设置页新增“安装包内置”标记与“恢复内置”按钮，删除后不会被静默还原（`models/builtin-seeded.json`），详见[Windows 安装包](#windows-安装包内置模型)
   - 说明与隐私：README 与设置页补充“全部本机处理、无云端 API/Key/上传”，联网仅发生在主动下载模型；列明 FFmpeg/whisper.cpp/Whisper/Opus-MT/Noto Sans SC 许可与个人自用边界
 
@@ -310,7 +338,7 @@ NSIS 失败原因与结论：`electron-builder` 在非 Windows 上生成 NSIS �
 
 - M1 余项：波形 peaks 交互（当前为静态波形图）、预览副本容量提示与批量清理（当前为单条删除/设置页列表）
 - M4 真实模型验收剩余项：只测了英文语音与英→中翻译（中文语音、日→中翻译未测）；本机无 GPU/`--disable-gpu`，CUDA/Metal 分支未验证；10 分钟素材由 118s 真实语音循环生成，只代表耗时口径、不代表内容多样性；`ggml-base-q5_1.bin` 实际是官方 f16 base（体积 148MB），Opus 侧用的是 CTranslate2 int8 转换版，量化前后质量未做对照
-- M5 遗留：Windows 安装包未在真实 Windows 上运行验证（同一构建代码在 Linux 上验证了内置模型播种/删除/恢复；取消进程树 `taskkill /T /F`、字体检测、文件系统预检仍未实机验证），NSIS 目标需 Windows 或 wine（本环境两者都没有，NSIS 未产出）；官方模型下载源未验证（本地 HTTP 源已覆盖下载/取消/续传/SHA/恢复代码路径）；180 分钟项目与 3 小时 4K 导出仍为边界样本 + 短片换算（见 [M5 全量验收](#m5-全量验收ac-0119)），未做真实 6–10 小时连续导出；预览播放帧率与 seek P95 因无显示服务器未实测
+- M5 遗留：Windows 安装包未在真实 Windows 上运行验证（同一构建代码在 Linux 上验证了内置模型播种/删除/恢复；取消进程树 `taskkill /T /F`、字体检测、文件系统预检仍未实机验证）；本容器 wine 无法执行 PE，NSIS 包的本机安装验证与 Windows 上 whisper 识别均未实测（安装包由 electron-builder 纯 JS 卸载器路径产出）；官方模型下载源未验证（本地 HTTP 源已覆盖下载/取消/续传/SHA/恢复代码路径）；180 分钟项目与 3 小时 4K 导出仍为边界样本 + 短片换算（见 [M5 全量验收](#m5-全量验收ac-0119)），未做真实 6–10 小时连续导出；预览播放帧率与 seek P95 因无显示服务器未实测
 - V1 明确不做：多轨/画中画、转场、变速、调色、关键帧、软字幕封装、撤销/重做、云同步/账号/API Key
 
 ## 数据与时间模型
