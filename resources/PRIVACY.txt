@@ -29,7 +29,8 @@
   从微软官方 vc_redist.x64.exe 提取，按 Microsoft 再分发条款随应用做 app-local 部署
 - Whisper 模型（安装包内置 ggml-small-q5_1.bin，190,085,487 字节，SHA-256 见
   resources/models/SHA256SUMS.txt）：OpenAI Whisper，MIT；文件来自 ggerganov/whisper.cpp 官方发布
-- Opus-MT：CC-BY-4.0；CTranslate2 运行时：MIT
+- Opus-MT：CC-BY-4.0；CTranslate2：MIT；SentencePiece：Apache-2.0；NumPy：BSD-3-Clause；PyYAML：MIT
+- Python 3.10.11 embeddable（安装包内置，用于运行 Opus-MT runner）：PSF License 2.0
   * 署名（CC-BY-4.0）：本安装包内置 Helsinki-NLP 发布的 opus-mt-en-zh（英→中）模型的
     CTranslate2 int8 转换版（opus-mt-int8.bin，79,567,635 字节），模型版权归 University of
     Helsinki 的 Language Technology Research Group（Helsinki-NLP）所有，按 CC-BY-4.0 许可使用；
@@ -46,6 +47,6 @@ H.264 专利：个人非商业使用实际风险低，本说明不构成法律�
 - 单项目 ≤180 分钟、单文件 ≤10GB；不支持 10bit/HDR 与 60fps 时间线。
 - V1 不提供撤销/重做、多轨/画中画、转场、软字幕封装、云同步。
 - Windows 安装包未签名，首次运行可能出现 SmartScreen 提示（选择“更多信息 → 仍要运行”）。
-- 安装包内置模型与 whisper.cpp（resources\bin），但**不内置 CTranslate2 翻译运行时**：
-  未配置 QINGJIAN_OPUS_RUNNER 时翻译会标注“未检测到 Opus-MT 运行时”，可改用演示引擎；
-  识别可直接使用内置 whisper-cli.exe + ASR small 模型。
+- 安装包内置模型、whisper.cpp 与 Opus-MT 翻译运行时（resources\bin、resources\opus）：
+  识别与英→中翻译开箱可用，不需要设置 QINGJIAN_OPUS_RUNNER；日→中暂不支持（内置模型仅 en-zh）。
+  翻译结果为机器草稿，需人工校对。

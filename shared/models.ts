@@ -88,7 +88,7 @@ export const MODEL_CATALOG: LocalModelSpec[] = [
   {
     id: 'opus-mt-int8',
     kind: 'translate',
-    label: 'Opus-MT int8（英/日 → 中）',
+    label: 'Opus-MT int8（英 → 中）',
     fileName: 'opus-mt-int8.bin',
     version: 'v1',
     approxBytes: 180 * MB,

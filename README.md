@@ -165,6 +165,7 @@ npm run test
 | `npm run test` | Vitest 运行 `tests/` 下用例 |
 | `npm run preview` | `vite preview` 预览构建后的界面（浏览器环境） |
 | `npm run fetch:binaries` | 按固定 SHA-256 下载/解压 sidecar 二进制到 `resources/bin`（FFmpeg、whisper.cpp、VC 运行库） |
+| `npm run fetch:opus` | 按固定 SHA-256 准备内置翻译 runner 的 Python 运行时（`resources/opus/python`） |
 | `npm run fetch:models` | 按固定 SHA-256 下载内置模型到 `resources/models`（可复现构建） |
 | `npm run pack` | 构建后用 electron-builder 产出免安装目录（`release/`） |
 | `npm run pack:win` | 构建后产出 Windows NSIS + portable 安装包（`release/`） |
@@ -181,10 +182,13 @@ npm install
 # 2. 下载 sidecar 二进制（FFmpeg 9.1 static + whisper.cpp v1.8.2 + VC 运行库，约 214MB，按固定 SHA-256 校验）
 node scripts/fetch-binaries.mjs
 
-# 3. 下载内置模型（ASR small + Opus-MT int8，约 257MB，按固定 SHA-256 校验）
+# 3. 准备内置翻译 runner 的 Python 运行时（Python 3.10 embed + CTranslate2/SentencePiece/NumPy，约 135MB）
+node scripts/fetch-opus-runner.mjs
+
+# 4. 下载内置模型（ASR small + Opus-MT int8，约 257MB，按固定 SHA-256 校验）
 node scripts/fetch-models.mjs
 
-# 4. 构建 + 打包（Windows 上可同时出 NSIS 与 portable）
+# 5. 构建 + 打包（Windows 上可同时出 NSIS 与 portable）
 npm run pack:win
 ```
 
@@ -199,15 +203,17 @@ npm run pack:win
 - 包内资源：
   - `resources/bin/`：`ffmpeg.exe` / `ffprobe.exe`（FFmpeg 9.1-essentials static x64，**GPLv3**）、`whisper-cli.exe` + `whisper.dll` + `ggml.dll` + `ggml-base.dll` + `ggml-cpu.dll`（whisper.cpp **v1.8.2** 官方 Windows x64，MIT）、`msvcp140.dll` / `vcruntime140.dll` / `vcruntime140_1.dll`（VC++ 2015-2022 14.44.35211.0，app-local 再分发），附 `README.txt`（版本/来源/许可/SHA-256）与 `SHA256SUMS.txt`。
   - `resources/models/`：`ggml-small-q5_1.bin`、`opus-mt-int8.bin`、`README.txt`、`SHA256SUMS.txt`。
+  - `resources/opus/`：内置 Opus-MT 翻译 runner（`runner.py` + Python 3.10 embeddable + CTranslate2 4.9.4 / SentencePiece / NumPy / PyYAML + `spm/` 分词模型 + `ct2/` 词表），主进程自动定位，无需 `QINGJIAN_OPUS_RUNNER`；版本/来源/许可见 `resources/opus/README.txt`。
   - `resources/PRIVACY.txt`。
-- 体积：sidecar 约 214MB + 内置模型约 257MB + Electron 运行时/前端约 100MB；解包目录实测 808MB，portable 约 375MiB、NSIS 约 395MiB（见实测记录）。
+- 体积：sidecar 约 214MB + 内置翻译 runner 约 135MB + 内置模型约 257MB + Electron 运行时/前端约 100MB；解包目录实测 942MB，portable 约 403MiB、NSIS 约 427MiB（见实测记录）。
 - 模型来源与许可：whisper small 来自 `ggerganov/whisper.cpp` 官方发布（OpenAI Whisper，MIT）；Opus-MT 为 `Helsinki-NLP/opus-mt-en-zh` 的 CTranslate2 int8 转换版（**CC-BY-4.0**，署名见 `resources/PRIVACY.txt` 与 `resources/models/README.txt`，模型主页 <https://huggingface.co/Helsinki-NLP/opus-mt-en-zh>）。
 - 构建环境：Windows 上 `npm run pack:win` 同时产出 NSIS 与 portable；Linux/macOS 上 NSIS 需要 wine（本容器 wine 不可用，见下）。CI 为 `.github/workflows/build-installers.yml`（`windows-latest`：`npm test` → `fetch-binaries` → `fetch-models` → `electron-builder --win nsis portable`）。
 
 已知限制：
 
 - 安装包**未签名**，首次运行会触发 SmartScreen 提示（更多信息 → 仍要运行）；无自动更新。
-- **不内置 CTranslate2 翻译运行时**：翻译需设置 `QINGJIAN_OPUS_RUNNER`，否则界面标注“未检测到 Opus-MT 运行时”并用演示引擎；识别则可直接用内置 `whisper-cli.exe` + 内置 small 模型。
+- 翻译开箱可用（英→中），但**内置模型只有 en→zh**：源语言选日语会明确报错（需另配 ja→zh 模型）；翻译结果为机器草稿。`QINGJIAN_OPUS_RUNNER` 仍可作为外部 runner 覆盖。
+- 内置 Python 运行时（Windows embeddable）与 CTranslate2 只做了文件/SHA-256 与 Linux 同版本依赖下的翻译验证，**未在真实 Windows 上执行**。
 - whisper.cpp 为官方 **v1.8.2** Windows 预编译（v1.9.6 无 Windows 资产；Linux 验收用的 v1.9.6 源码编译不适用于 Windows），CLI 调用参数一致，但未在真实 Windows 上跑过识别。
 - Opus-MT 没有公开的等价 CTranslate2 int8 转换产物，CI 需通过仓库变量 `QINGJIAN_OPUS_MODEL_URL` 提供，否则 CI 产物只内置 whisper small（本地构建已内置真实文件）。
 - 内置于安装包的模型只覆盖默认组合（small + Opus）；base/medium 仍需下载或导入。
@@ -228,9 +234,10 @@ QINGJIAN_NSIS_JS_UNINSTALLER=true npx electron-builder --win nsis --x64 --publis
 
 | 产物 | 体积 | SHA-256 |
 | --- | --- | --- |
-| `release/qingjian-0.1.0-win-x64-portable.exe` | 392,820,439 字节（约 375MiB） | `5fa4d48da81b9c9b8d4fd861cb1091553ec88bdbe3e90235bcae0de64e842ef7` |
-| `release/qingjian-0.1.0-win-x64-setup.exe`（NSIS） | 414,592,294 字节（约 395MiB） | `03f387ecdead2614a98064695dd0f4cf04645c0d168a9578528fb7dc0d4524cc` |
-| `release/win-unpacked/`（安装后大致体积） | 808MB | — |
+| `release/qingjian-0.1.0-win-x64-portable.exe` | 422,563,756 字节（约 403MiB） | `9d5abbc49e3b359225946af991fd8bc01dae7a292de8185a414c23a095e7a4fe` |
+| `release/qingjian-0.1.0-win-x64-setup.exe`（NSIS） | 447,932,731 字节（约 427MiB） | `1855c40a89bbe8800b6c0165c72ee62d805a1368c1d3d7b980cfda65b5790bd9` |
+| `release/win-unpacked/`（安装后大致体积） | 942MB | — |
+| `resources/opus/`（Python 3.10 embed + CTranslate2 4.9.4 + SentencePiece/NumPy/PyYAML + 词表/分词） | 约 135MB | 见 `resources/opus/README.txt` |
 | `resources/bin/ffmpeg.exe` | 110,590,976 字节 | `ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07` |
 | `resources/bin/ffprobe.exe` | 110,374,912 字节 | `df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08` |
 | `resources/bin/whisper-cli.exe` | 481,280 字节 | `dc1648751878e91acb5cfaa69bd85cff64ede44497a108844ad9d4f106cb14e8` |
@@ -244,6 +251,12 @@ QINGJIAN_NSIS_JS_UNINSTALLER=true npx electron-builder --win nsis --x64 --publis
 - 首次启动自动复制两个模型并写 `models/manifest.json`：`source=builtin`、`verified=true`、体积与 SHA-256 与内置记录一致；`models/builtin-seeded.json` 记录 `["asr-small","opus-mt-int8"]`。
 - 设置页“删除”后文件消失；**重启不会静默还原**（marker 生效）；调用“恢复内置”后文件重建，状态 `ready`、文案“安装包内置（已按内置 SHA-256 校验）”。
 - 界面核对（CDP + 截图）：设置页显示“安装包内置”徽标与“恢复内置”按钮，两个模型均为“已就绪”；侧栏任务中心不会出现假的“模型下载”条目。
+
+翻译 runner 实测（Linux + 同版本 CTranslate2 4.8.1 执行 `resources/opus/runner.py`，模型与词表与包内一致）：
+
+- 首次运行自动在模型目录建 `.opus-mt-int8-ct2/`（硬链接 model.bin + `config.json` + `shared_vocabulary.json`），不复制 80MB。
+- `"Hello, this is a short test." → "你好,这是个短试"`、`"The weather is nice today." → "今天天气不错"`，质量属可读草稿。
+- 关键坑：词表必须用 CT2 转换版的 `shared_vocabulary.json`（行序与权重一致），按 spm piece 顺序现生成会输出乱码；该词表与 `config.json` 取自公开仓库 `gaudi/opus-mt-en-zh-ctranslate2`（CC-BY-4.0）。
 
 wine 与 NSIS 的三次尝试（均未成功运行安装桩）：
 
@@ -259,7 +272,7 @@ Windows 运行步骤：
 3. 首启会把 `resources\models` 的两个模型复制到 `%APPDATA%\qingjian\models` 并校验（约 257MB，需几秒磁盘时间）。
 4. 打开“设置 → 本地模型”，确认 ASR small 与 Opus-MT 为“已就绪 / 安装包内置”，引擎检测显示 whisper.cpp 可用（来自 `resources\bin`）；ffprobe 显示可用。
 5. 新建项目 → 导入视频（H.264/H.265 8bit SDR，≤10GB）→ 时间线剪辑 → 智能字幕“语音识别”（真实引擎，无需联网）。
-6. 翻译：默认无 CTranslate2 runner，需设置环境变量 `QINGJIAN_OPUS_RUNNER` 指向 runner，或勾选演示引擎。
+6. 翻译：直接可用（英→中），主进程自动调用 `resources\opus\python\python.exe runner.py`，无需环境变量；选日语源会明确提示需另配模型。
 7. 导出 1080p 或 4K30（内置 ffmpeg 直接调用，无需系统安装 FFmpeg）。
 
 ## 当前已实现 / 未实现
@@ -330,7 +343,7 @@ Windows 运行步骤：
   - 统一取消：按任务类型分发；导出删 `.part`/ASS/滤镜脚本，ASR/翻译保留检查点并删当前块 WAV，模型下载保留 `.part`，预览副本删 `.part`；取消/退出统一杀进程树（Windows `taskkill /T /F`、POSIX 负 PID 进程组）
   - 真实媒体探测统一 ffprobe：`shared/media.ts` 的 `parseFfprobeJson` 负责流选择、位深/HDR/帧率/码率解析；文件名与扩展名只用于展示和前置提示，不参与兼容性判定；新增 6 条解析单测（4K/10bit/HDR/29.97fps/封面图流/非法 JSON）
   - 长项目与 4K 提示复核：导出页在 >30 分钟时提示耗时/临时磁盘随时间增长（3 小时 1080p 约 9–13GB、4K 约 20–50GB）；导出预检文案补齐 4K 需 40–65GB、6–10 小时、内存 2–4GB/建议 16GB；编辑器/智能字幕提示沿用既有阈值
-  - 打包：`electron-builder.yml` 增加 `resources/bin` sidecar 目录（打包后位于 `resources/bin`，主进程优先读取 ffmpeg/ffprobe/whisper-cli），未放置时回退环境变量/PATH；Windows 安装包已放入 FFmpeg 9.1 static、whisper.cpp v1.8.2 与 VC 运行库（`scripts/fetch-binaries.mjs` 按固定 SHA-256 准备）
+  - 打包：`electron-builder.yml` 增加 `resources/bin` sidecar 目录（打包后位于 `resources/bin`，主进程优先读取 ffmpeg/ffprobe/whisper-cli），未放置时回退环境变量/PATH；Windows 安装包已放入 FFmpeg 9.1 static、whisper.cpp v1.8.2 与 VC 运行库（`scripts/fetch-binaries.mjs` 按固定 SHA-256 准备）；翻译 runner 随包内置 Python 3.10 embed + CTranslate2，主进程自动定位（`resources/opus`，`scripts/fetch-opus-runner.mjs` 准备），不再依赖 `QINGJIAN_OPUS_RUNNER`
   - 内置模型：Windows 安装包内置 ASR small（`ggml-small-q5_1.bin`，190,085,487 字节）与 Opus-MT int8（`opus-mt-int8.bin`，79,567,635 字节）；首启按内置 SHA-256 复制到 `models/` 并写 `manifest.json`（`source=builtin`），无需联网；设置页新增“安装包内置”标记与“恢复内置”按钮，删除后不会被静默还原（`models/builtin-seeded.json`），详见[Windows 安装包](#windows-安装包内置模型)
   - 说明与隐私：README 与设置页补充“全部本机处理、无云端 API/Key/上传”，联网仅发生在主动下载模型；列明 FFmpeg/whisper.cpp/Whisper/Opus-MT/Noto Sans SC 许可与个人自用边界
 

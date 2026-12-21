@@ -24,6 +24,7 @@
     "dist": "npm run build && electron-builder",
     "fetch:models": "node scripts/fetch-models.mjs",
     "fetch:binaries": "node scripts/fetch-binaries.mjs",
+    "fetch:opus": "node scripts/fetch-opus-runner.mjs",
     "pack:win": "npm run build && electron-builder --win nsis portable --x64"
   },
   "dependencies": {

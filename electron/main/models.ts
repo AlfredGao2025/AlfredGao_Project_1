@@ -370,15 +370,74 @@ export function isWhisperAvailable(): Promise<boolean> {
   return whisperAvailable;
 }
 
-/** Opus-MT 运行时路径（当前仅支持通过环境变量接入外部 runner；未配置即不可用） */
+/** Opus-MT runner 启动方式：command + 固定前置参数（内置 Python runner 需要脚本路径） */
+export interface OpusRunnerCommand {
+  command: string;
+  prefixArgs: string[];
+  /** 来源：内置 Python runner / resources/bin 独立 runner / 环境变量覆盖 */
+  source: 'bundled' | 'bin' | 'env';
+}
+
+/**
+ * 内置 Opus-MT runner：resources/opus/runner.py + 随包 Python 运行时
+ *
+ * 安装包内为 Windows embeddable Python（python/python.exe）+ 预装 site-packages；
+ * 开发态（Linux/macOS）回退系统 python3，便于用本机 ctranslate2 联调。
+ */
+function bundledOpusRunner(): OpusRunnerCommand | null {
+  const dir = join(resourcesRoot(), 'opus');
+  const script = join(dir, 'runner.py');
+  if (!existsSync(script)) return null;
+  if (process.platform === 'win32') {
+    const python = join(dir, 'python', 'python.exe');
+    return existsSync(python) ? { command: python, prefixArgs: [script], source: 'bundled' } : null;
+  }
+  return { command: 'python3', prefixArgs: [script], source: 'bundled' };
+}
+
+/** 兼容外部独立 runner：把 opus-runner.exe 放进 resources/bin 也能用 */
+function binOpusRunner(): OpusRunnerCommand | null {
+  const candidate = join(resourcesRoot(), 'bin', process.platform === 'win32' ? 'opus-runner.exe' : 'opus-runner');
+  return existsSync(candidate) ? { command: candidate, prefixArgs: [], source: 'bin' } : null;
+}
+
+/**
+ * Opus-MT runner 自动定位（不再强依赖 QINGJIAN_OPUS_RUNNER）
+ *
+ * 优先级：环境变量覆盖 → 内置 Python runner → resources/bin 独立 runner → 不可用。
+ */
+export function opusRunnerCommand(): OpusRunnerCommand | null {
+  const override = process.env.QINGJIAN_OPUS_RUNNER;
+  if (override && existsSync(override)) {
+    return { command: override, prefixArgs: [], source: 'env' };
+  }
+  return bundledOpusRunner() ?? binOpusRunner();
+}
+
+/** 兼容旧调用：只返回可执行文件路径（内置 Python runner 返回 python.exe） */
 export function opusRunnerBinary(): string | null {
-  const runner = process.env.QINGJIAN_OPUS_RUNNER;
-  return runner && existsSync(runner) ? runner : null;
+  return opusRunnerCommand()?.command ?? null;
+}
+
+/** 探测内置 Python 能否 import 翻译依赖（避免界面误报“Opus-MT 可用”） */
+function pythonHasTranslateDeps(python: string): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(python, ['-c', 'import ctranslate2, sentencepiece'], { timeout: 15000, windowsHide: true }, (error) => {
+      resolve(!error);
+    });
+  });
 }
 
 export function isOpusAvailable(): Promise<boolean> {
   if (!opusAvailable) {
-    opusAvailable = Promise.resolve(opusRunnerBinary() !== null);
+    const command = opusRunnerCommand();
+    if (!command) {
+      opusAvailable = Promise.resolve(false);
+    } else if (command.source === 'bundled') {
+      opusAvailable = pythonHasTranslateDeps(command.command);
+    } else {
+      opusAvailable = Promise.resolve(true);
+    }
   }
   return opusAvailable;
 }

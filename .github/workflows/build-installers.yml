@@ -37,6 +37,12 @@ jobs:
         run: |
           node scripts/fetch-binaries.mjs
           Get-ChildItem resources/bin -File | Select-Object Name, Length
+      # 内置 Opus-MT runner：Python 3.10 embeddable + CTranslate2/SentencePiece/NumPy（固定 SHA-256）
+      - name: 准备内置翻译 runner
+        shell: pwsh
+        run: |
+          node scripts/fetch-opus-runner.mjs
+          Get-ChildItem resources/opus -File | Select-Object Name, Length
       # 内置模型：下载并按 SHA-256 校验（Opus 可经 QINGJIAN_OPUS_MODEL_URL 提供）
       - name: 准备内置模型
         shell: pwsh

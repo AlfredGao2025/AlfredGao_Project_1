@@ -27,7 +27,7 @@ import type {
   TranslationStartResult,
 } from '../../shared/ipc';
 import { createId } from '../../shared/project';
-import { isModelReady, isOpusAvailable, modelFilePath, opusRunnerBinary } from './models';
+import { isModelReady, isOpusAvailable, modelFilePath, opusRunnerCommand } from './models';
 import { claimTask, releaseTask } from './task-gate';
 import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
@@ -193,9 +193,11 @@ async function runOpusTexts(input: {
   prefix: string;
   holder: OpusChildHolder;
 }): Promise<string[]> {
-  const runner = opusRunnerBinary();
+  const runner = opusRunnerCommand();
   const model = modelFilePath('opus-mt-int8');
-  if (!runner) throw new Error('未配置 Opus-MT 运行时（QINGJIAN_OPUS_RUNNER）');
+  if (!runner) {
+    throw new Error('未找到 Opus-MT 运行时（安装包内置 runner 缺失，可用 QINGJIAN_OPUS_RUNNER 指定外部 runner）');
+  }
   if (!model) throw new Error('未找到 Opus-MT int8 模型文件');
 
   const { texts, sourceLang, dir, prefix, holder } = input;
@@ -214,7 +216,7 @@ async function runOpusTexts(input: {
     await new Promise<void>((resolve, reject) => {
       const args = ['--model', model, '--input', inPath, '--output', outPath, '--target', 'zh'];
       if (sourceLang !== 'auto') args.push('--source', sourceLang);
-      const child = spawn(runner, args, longTaskSpawnOptions());
+      const child = spawn(runner.command, [...runner.prefixArgs, ...args], longTaskSpawnOptions());
       holder.child = child;
       let stderr = '';
       child.stderr?.setEncoding('utf8');

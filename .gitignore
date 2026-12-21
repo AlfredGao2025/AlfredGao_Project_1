@@ -30,6 +30,11 @@ resources/models/*.bin
 # sidecar 二进制不入库（构建前由 scripts/fetch-binaries.mjs 准备）
 resources/bin/*.exe
 resources/bin/*.dll
+# 内置 Opus-MT runner 的 Python 运行时（构建前由 scripts/fetch-opus-runner.mjs 准备）
+resources/opus/python/
 
 # 本地界面截图（验证用，不入库）
 screenshots/
+
+# 翻译 runner 运行时缓存（硬链接，勿入库）
+.opus-mt-int8-ct2/
