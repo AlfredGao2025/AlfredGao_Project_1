@@ -1,0 +1,1080 @@
+{
+  "generatedAt": "2026-12-21T12:41:00.561Z",
+  "environment": {
+    "platform": "linux x64",
+    "node": "v22.22.0",
+    "electron": "38.8.6",
+    "cpus": 5,
+    "totalMemBytes": 10559750144,
+    "ffmpeg": "ffmpeg version 7.1.6-0+deb13u1 Copyright (c) 2000-2026 the FFmpeg developers"
+  },
+  "summary": {
+    "suites": [
+      {
+        "suite": "asr-run1",
+        "total": 4,
+        "passed": 4,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "asr-run2",
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "asr-run3",
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "main",
+        "total": 19,
+        "passed": 19,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "model",
+        "total": 6,
+        "passed": 6,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "pure",
+        "total": 36,
+        "passed": 36,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "tr-run1",
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "tr-run2",
+        "total": 2,
+        "passed": 2,
+        "failed": 0,
+        "blocked": 0
+      },
+      {
+        "suite": "tr-run3",
+        "total": 3,
+        "passed": 3,
+        "failed": 0,
+        "blocked": 0
+      }
+    ],
+    "totalCases": 76,
+    "passed": 76,
+    "failed": 0,
+    "blocked": 0
+  },
+  "coverage": {
+    "AC-01": {
+      "verdict": "通过",
+      "passed": 2,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "静态核对"
+      ]
+    },
+    "AC-02": {
+      "verdict": "通过",
+      "passed": 8,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "pure"
+      ]
+    },
+    "AC-03": {
+      "verdict": "通过",
+      "passed": 4,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    },
+    "AC-04": {
+      "verdict": "通过",
+      "passed": 1,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "pure",
+        "单元测试"
+      ]
+    },
+    "AC-05": {
+      "verdict": "通过",
+      "passed": 9,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    },
+    "AC-06": {
+      "verdict": "通过",
+      "passed": 2,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "pure"
+      ]
+    },
+    "AC-07": {
+      "verdict": "通过",
+      "passed": 5,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "model",
+        "pure"
+      ]
+    },
+    "AC-08": {
+      "verdict": "通过",
+      "passed": 4,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "asr-run1",
+        "asr-run3",
+        "pure"
+      ]
+    },
+    "AC-09": {
+      "verdict": "通过",
+      "passed": 5,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "pure",
+        "tr-run3",
+        "真实模型历史实测（README）"
+      ]
+    },
+    "AC-10": {
+      "verdict": "通过",
+      "passed": 9,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "asr-run2",
+        "model",
+        "pure",
+        "tr-run1",
+        "tr-run2"
+      ]
+    },
+    "AC-11": {
+      "verdict": "通过",
+      "passed": 1,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "pure",
+        "单元测试 + 导出实测"
+      ]
+    },
+    "AC-12": {
+      "verdict": "通过",
+      "passed": 14,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    },
+    "AC-13": {
+      "verdict": "通过",
+      "passed": 1,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "pure",
+        "静态核对"
+      ]
+    },
+    "AC-14": {
+      "verdict": "通过",
+      "passed": 1,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "真实模型历史实测（README）"
+      ]
+    },
+    "AC-15": {
+      "verdict": "通过",
+      "passed": 13,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    },
+    "AC-16": {
+      "verdict": "通过",
+      "passed": 2,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    },
+    "AC-17": {
+      "verdict": "通过",
+      "passed": 6,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    },
+    "AC-18": {
+      "verdict": "通过",
+      "passed": 25,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "asr-run1",
+        "asr-run2",
+        "asr-run3",
+        "main",
+        "model",
+        "pure",
+        "tr-run1",
+        "tr-run2",
+        "tr-run3"
+      ]
+    },
+    "AC-19": {
+      "verdict": "通过",
+      "passed": 19,
+      "failed": 0,
+      "blocked": 0,
+      "evidenceSources": [
+        "main",
+        "pure"
+      ]
+    }
+  },
+  "manualEvidence": [
+    {
+      "ac": [
+        "AC-04"
+      ],
+      "kind": "单元测试",
+      "detail": "tests/timeline.test.ts 覆盖 V1 无空隙、波纹裁剪、分割 sourceIn 同步、重排、波纹删除、最短 1 帧；npm run test 11 文件 116 用例全部通过"
+    },
+    {
+      "ac": [
+        "AC-11"
+      ],
+      "kind": "单元测试 + 导出实测",
+      "detail": "tests/timeline.test.ts 覆盖 0–200% 音量、≤5s 且 ≤片段一半的淡入淡出、A1 不重叠；1080p 导出成片 AAC 48kHz 双声道（本次实测）"
+    },
+    {
+      "ac": [
+        "AC-01",
+        "AC-13"
+      ],
+      "kind": "静态核对",
+      "detail": "渲染层检索“撤销/重做/画中画/转场/变速/调色/关键帧/蒙版/云同步/字体导入/large-v3/Qwen/软字幕/4K60/原始分辨率”，命中均为“不提供/不做”说明文案，无功能入口"
+    },
+    {
+      "ac": [
+        "AC-14"
+      ],
+      "kind": "真实模型历史实测（README）",
+      "detail": "whisper.cpp base 10 分钟 51.2s（应用内，WER 未测）；Opus-MT int8 200 行约 5s（含进程启动）；本次 4K 高复杂度源 0.40× 实时、1080p 4.10× 实时"
+    },
+    {
+      "ac": [
+        "AC-09"
+      ],
+      "kind": "真实模型历史实测（README）",
+      "detail": "Opus-MT int8 英→中 200 行实测与人工审阅（可读草稿级）；日→中未测"
+    }
+  ],
+  "unverified": [
+    {
+      "item": "Windows 实机（AC-01~19 全量回归、taskkill /T /F 取消、NSIS 安装包、盘符/中文路径/跨卷检查）",
+      "reason": "当前为 Linux 无 GUI 环境，无法运行 Windows 专属分支与安装包",
+      "conditions": [
+        "Windows 10/11 x64 实机（CPU 4 核以上、16GB 内存、≥100GB 空闲）",
+        "Node ≥20.19 + npm 10",
+        "ffmpeg/ffprobe 在 PATH 或 resources/bin"
+      ],
+      "steps": [
+        "npm ci && npm run build && npm run test",
+        "npm run dist 生成 NSIS 安装包，安装后启动",
+        "导入含中文与空格的路径素材，执行导出 → 任务中心取消，确认任务管理器无 ffmpeg 子进程残留、.part 已清理（taskkill /T /F 分支）",
+        "用 PowerShell Get-CimInstance 检查 FAT32/网络盘导出被阻止的提示",
+        "按 docs 02 §3 逐条走 AC-01~AC-19"
+      ]
+    },
+    {
+      "item": "macOS 实机（DMG、未签名首次打开、Noto Sans SC 回退、磁盘卷检查）",
+      "reason": "无 macOS 设备",
+      "conditions": [
+        "macOS 12+（Apple Silicon 与 Intel 各一台更佳）",
+        "Node ≥20.19",
+        "ffmpeg/ffprobe 通过 Homebrew 安装"
+      ],
+      "steps": [
+        "npm ci && npm run build && npm run dist 生成 DMG",
+        "未签名场景右键“打开”绕过 Gatekeeper；确认不请求签名/公证",
+        "删除系统中文字体后验证设置页字体回退提示与烧录阻止提示",
+        "在 exFAT/FAT32 移动盘上重复导出预检与取消清理用例"
+      ]
+    },
+    {
+      "item": "官方模型下载源（真实 ggml/Opus-MT 下载、断点续传、SHA-256）",
+      "reason": "仓库与文档未提供官方下载地址与 POC-03 manifest，本环境仅用本地 HTTP 源验证同一代码路径",
+      "conditions": [
+        "可访问的模型下载源（或镜像）",
+        "官方 manifest 中每个文件的 SHA-256 与体积"
+      ],
+      "steps": [
+        "设置 QINGJIAN_MODEL_BASE_URL 指向下载源",
+        "设置 QINGJIAN_MODEL_SHA256_ASR_SMALL 等期望值",
+        "设置页下载 small 与 Opus-MT，中途取消再继续，核对 .part 续传与最终 SHA-256",
+        "断网后确认识别/翻译可用（模型已就绪），未下载时提示联网"
+      ]
+    },
+    {
+      "item": "预览播放流畅度（1080p/4K 降采样/预览副本 ≥20fps）与 seek P95（普通 GOP ≤1.5s、长 GOP ≤3s）",
+      "reason": "无显示服务器（Xvfb 缺失），无法真实渲染视频与逐帧播放；本次仅验证 app-media Range、poster/去抖代码路径与预览副本生成",
+      "conditions": [
+        "带 GPU 或纯 CPU 的桌面环境（Windows/macOS/Linux 桌面）",
+        "真实 4K 与长 GOP 素材"
+      ],
+      "steps": [
+        "导入 4K H.264、4K H.265 8bit、长 GOP 素材，播放 1 分钟并用控制台 [perf] seek 日志统计 P95",
+        "连续拖动时间线 50 次，记录“定位中”出现与 poster 占位",
+        "在设置页删除预览副本后重进编辑器，确认提示重建且不回退原片"
+      ]
+    },
+    {
+      "item": "中/日 真实 ASR 与 日→中 真实翻译",
+      "reason": "本环境仅有历史英→中/英识别实测数据，无日/中模型与语料",
+      "conditions": [
+        "whisper.cpp 支持 zh/ja 的模型（small/medium）",
+        "Opus-MT ja→zh int8 模型与 runner"
+      ],
+      "steps": [
+        "按 README 设置 QINGJIAN_WHISPER/QINGJIAN_OPUS_RUNNER 与模型",
+        "各准备 5 分钟中/日语音，分别用 auto 与手动指定语言识别，记录耗时与抽样准确率",
+        "日→中翻译 200 行，人工审阅并记录失败行"
+      ]
+    },
+    {
+      "item": "真实 180 分钟项目导出与 3 小时 4K 实测",
+      "reason": "3h 4K 预计 6–10 小时且需 40–65GB 临时空间，超出本次验收时长；已按 60s/30s 短片实测倍率与同码率换算（见 main 套件）",
+      "conditions": [
+        "空闲 ≥80GB 的本地盘",
+        "可连续运行 8 小时以上的机器"
+      ],
+      "steps": [
+        "构造 180 分钟时间线（≥2 段真实素材），1080p 与 4K 各导出一次",
+        "记录 wall time、.part 峰值、ffmpeg RSS、成片体积，与本次换算值比对",
+        "导出中取消一次，确认 .part/ASS 清理与账本清空"
+      ]
+    }
+  ],
+  "cases": [
+    {
+      "suite": "asr-run1",
+      "id": "asr-chunk-plan-runtime",
+      "ac": "AC-18",
+      "name": "25 分钟片段运行时切 3 块，只处理 V1 原声（A1 不参与）",
+      "pass": true,
+      "detail": "chunkCount=3 engine=whisper；块素材=asset-long-video,asset-long-video,asset-long-video"
+    },
+    {
+      "suite": "asr-run1",
+      "id": "asr-cancel-checkpoint",
+      "ac": "AC-08 / AC-18",
+      "name": "识别中途取消：检查点保留、当前块 WAV 清理、不改动已有字幕",
+      "pass": true,
+      "detail": "取消事件 canceled=true；检查点 status=canceled 块状态=done/pending/pending；WAV 残留=0；任务中心=canceled/已取消，检查点已保留，可从断点继续；取消到清理完成 0.1s"
+    },
+    {
+      "suite": "asr-run1",
+      "id": "asr-task-center-progress",
+      "ac": "AC-18",
+      "name": "任务中心显示分块、进度与 out_time",
+      "pass": true,
+      "detail": "detail=第 2/3 块 progress=33% out_time=0ms"
+    },
+    {
+      "suite": "asr-run1",
+      "id": "asr-checkpoint-no-abs-path",
+      "ac": "AC-18",
+      "name": "检查点分块只记录 assetId（不含素材绝对路径，签名除外）",
+      "pass": true,
+      "detail": "检查点大小=1635B，chunks 含素材路径=false（signature 存路径用于检测源变化）"
+    },
+    {
+      "suite": "asr-run2",
+      "id": "asr-resume-after-restart",
+      "ac": "AC-18",
+      "name": "应用重启后续跑：已完成块不重跑，从第 2 块继续",
+      "pass": true,
+      "detail": "重启后已完成块=1，startAsr resumed=true"
+    },
+    {
+      "suite": "asr-run2",
+      "id": "asr-failure-recovery",
+      "ac": "AC-10 / AC-18",
+      "name": "识别引擎失败：检查点标记失败并保留已完成块，可再次续跑",
+      "pass": true,
+      "detail": "error=whisper.cpp 识别失败（退出码 1）：whisper-stub: 模拟第 1 块识别失败；检查点 status=failed 块状态=done/pending/pending；WAV 残留=0"
+    },
+    {
+      "suite": "asr-run3",
+      "id": "asr-resume-complete",
+      "ac": "AC-08 / AC-18",
+      "name": "再次重启后完成识别：3 块全部完成、第 1 块只调用 1 次、结果按时间线去重",
+      "pass": true,
+      "detail": "resumed=true 检查点=done 块状态=done/done/done；第 1 块调用次数=1；合并后 6 段（有序不重叠=true）；总耗时 1.4s（stub 引擎，仅验证流程）"
+    },
+    {
+      "suite": "asr-run3",
+      "id": "asr-result-mapping",
+      "ac": "AC-08",
+      "name": "识别结果映射回时间线（块起点累加）且只覆盖视频轨",
+      "pass": true,
+      "detail": "5000-7000 / 10000-12000 / 600000-602000 / 605000-607000 / 1195000-1197000 / 1200000-1202000"
+    },
+    {
+      "suite": "main",
+      "id": "project-backup-recovery",
+      "ac": "AC-01",
+      "name": "自动保存 + 1 个备份 + 主文件损坏时从备份恢复",
+      "pass": true,
+      "detail": "首次备份=false 二次备份=true；正常读取=AC01-v2；损坏后恢复=AC01-v1（true）；列表时长=20000ms"
+    },
+    {
+      "suite": "main",
+      "id": "project-delete-keeps-media",
+      "ac": "AC-01",
+      "name": "删除项目只删项目文件与备份，不删除原始素材",
+      "pass": true,
+      "detail": "项目文件存在=false 备份存在=false 原始素材存在=true"
+    },
+    {
+      "suite": "main",
+      "id": "long-project-180",
+      "ac": "AC-03 / AC-15",
+      "name": "180 分钟项目可保存/打开/列出，导出预检给出大小/耗时/磁盘/内存提示",
+      "pass": true,
+      "detail": "时长=180min 保存/重开=AC03-180min 列表时长=10800000；1080p 预检 allowed=true 成片≈10.51GB 提示=3 条；4K allowed=true 成片≈38.72GB 所需≈50.33GB 预计=6.0–10.0h"
+    },
+    {
+      "suite": "main",
+      "id": "long-project-over-limit",
+      "ac": "AC-03",
+      "name": "181 分钟项目导出预检阻止并提示 180 分钟上限",
+      "pass": true,
+      "detail": "allowed=false reasons=项目总时长超过 180 分钟上限，无法导出"
+    },
+    {
+      "suite": "main",
+      "id": "export-1080p",
+      "ac": "AC-12 / AC-17",
+      "name": "1080p 导出成功：1920×1080/30fps/H.264 8bit/AAC、时长误差 ≤1 帧、无残留",
+      "pass": true,
+      "detail": "耗时 7.3s（4.10× 实时）；成片 1920×1080 h264/yuv420p 30.00fps aac 48000Hz/2ch；时长 30000ms vs 30000ms（差 0ms）；.part 残留=false ASS 残留=0",
+      "evidence": {
+        "outputDirSample": [
+          ".qj-filter-export_mxx9g8pp_7jklqz.txt",
+          ".qj-sub-export_mxx9g8pp_7jklqz.ass",
+          "ac12-1080p.mp4.part"
+        ],
+        "partPeakBytes": 30670896,
+        "rssPeakKb": 469664,
+        "lastProgress": {
+          "jobId": "export_mxx9g8pp_7jklqz",
+          "stage": "finalizing",
+          "progress": 100,
+          "outTimeMs": 29933.333,
+          "totalMs": 30000,
+          "speed": 4.54,
+          "etaMs": null,
+          "outputPath": "/tmp/qj-acc/out/ac12-1080p.mp4"
+        }
+      }
+    },
+    {
+      "suite": "main",
+      "id": "export-1080p-single-pass",
+      "ac": "AC-17",
+      "name": "单次 filter_complex 直写 .part：导出中只有 .part/ASS/滤镜脚本",
+      "pass": true,
+      "detail": "导出中目录采样=[\".qj-filter-export_mxx9g8pp_7jklqz.txt\",\".qj-sub-export_mxx9g8pp_7jklqz.ass\",\"ac12-1080p.mp4.part\"]"
+    },
+    {
+      "suite": "main",
+      "id": "export-1080p-efficiency",
+      "ac": "AC-12 / AC-14",
+      "name": "1080p 导出耗时/磁盘峰值/内存记录",
+      "pass": true,
+      "detail": "30s 成片：耗时 7.3s，成片 0.03GB，.part 峰值 0.03GB，ffmpeg RSS 峰值 459MB"
+    },
+    {
+      "suite": "main",
+      "id": "export-4k",
+      "ac": "AC-12 / AC-19",
+      "name": "4K30 导出成功：3840×2160/30fps/H.264 8bit/AAC、时长误差 ≤1 帧、无残留",
+      "pass": true,
+      "detail": "60s 4K 成片：耗时 41.0s（1.46× 实时）；3840×2160 h264/yuv420p 30.00fps；时长 60000ms vs 60000ms；成片 0.21GB vs 估算 0.22GB",
+      "evidence": {
+        "partPeakBytes": 228327472,
+        "rssPeakKb": 1526276,
+        "maxSpeed": 1.49,
+        "lastProgress": {
+          "jobId": "export_mxx9gehm_zobaho",
+          "stage": "finalizing",
+          "progress": 100,
+          "outTimeMs": 59933.333,
+          "totalMs": 60000,
+          "speed": 1.49,
+          "etaMs": null,
+          "outputPath": "/tmp/qj-acc/out/ac12-4k.mp4"
+        }
+      }
+    },
+    {
+      "suite": "main",
+      "id": "export-4k-projection-3h",
+      "ac": "AC-15 / AC-19",
+      "name": "3 小时 4K 导出换算：耗时/成片/临时磁盘/内存",
+      "pass": true,
+      "detail": "实测 60s 4K → 1.46× 实时；按同码率换算 3h：耗时约 2.0h（文档 6–10h），成片约 38.33GB（需 40–65GB 可用），ffmpeg RSS 峰值 1491MB",
+      "evidence": {
+        "realtime": 1.4642360348488177,
+        "measuredDurationMs": 60000,
+        "measuredWallMs": 40977
+      }
+    },
+    {
+      "suite": "main",
+      "id": "export-4k-noise",
+      "ac": "AC-12 / AC-15 / AC-19",
+      "name": "高复杂度 4K 30s 导出耗时（贴近真实素材的编码压力）与 3 小时换算",
+      "pass": true,
+      "detail": "噪声源 30s：耗时 77.0s（0.39× 实时）；成片 0.11GB；RSS 峰值 1544MB；.part 峰值 0.11GB；按此倍率 3h 约 7.7h、成片约 38.02GB",
+      "evidence": {
+        "realtime": 0.3897014886596867,
+        "wallMs": 76982,
+        "rssPeakKb": 1581292
+      }
+    },
+    {
+      "suite": "main",
+      "id": "export-cancel-cleanup",
+      "ac": "AC-17 / AC-18",
+      "name": "取消导出：任务中心状态为已取消、杀进程树、清理 .part/ASS、无 ffmpeg 残留",
+      "pass": true,
+      "detail": "取消前进度 8%/合成中 out_time=4900ms speed=1.22；取消后 state=canceled message=已取消，临时文件已清理；.part 存在=false 成片存在=false ffmpeg 进程=0；耗时 5.8s"
+    },
+    {
+      "suite": "main",
+      "id": "export-residue-scan",
+      "ac": "AC-17",
+      "name": "启动残留扫描：按账本清理崩溃遗留的 .part/ASS 并写清理日志",
+      "pass": true,
+      "detail": ".part 存在=false ASS 存在=false 账本存在=true 日志=true"
+    },
+    {
+      "suite": "main",
+      "id": "preview-range-protocol",
+      "ac": "AC-05 / AC-16",
+      "name": "app-media:// 支持 HTTP 206 Range、白名单拦截、非法 Range 416",
+      "pass": true,
+      "detail": "完整读取=200 Accept-Ranges=bytes；Range 0-99=206 body=100B Content-Range=bytes 0-99/14211737；非法 Range=416；未登记路径=403"
+    },
+    {
+      "suite": "main",
+      "id": "preview-copy-generate",
+      "ac": "AC-05 / AC-19",
+      "name": "H.265 4K 8bit 源生成 1080p H.264 预览副本（导出读原片）",
+      "pass": true,
+      "detail": "30s 4K HEVC → 1080p H.264 耗时 9.0s；副本 1920×1080 h264 0.01GB；url=app-media://local/?path=%2Ftmp%2Fqj-acc%…"
+    },
+    {
+      "suite": "main",
+      "id": "preview-copy-delete",
+      "ac": "AC-19",
+      "name": "预览副本可删除，状态回到 missing（不影响原片）",
+      "pass": true,
+      "detail": "删除后状态=missing 原片存在=true"
+    },
+    {
+      "suite": "main",
+      "id": "preview-copy-cancel",
+      "ac": "AC-18 / AC-19",
+      "name": "取消预览副本生成：无 .part 残留、状态不是 ready",
+      "pass": true,
+      "detail": "取消后状态=missing .part 残留=0"
+    },
+    {
+      "suite": "main",
+      "id": "preview-copy-rebuild",
+      "ac": "AC-19",
+      "name": "预览副本可重建",
+      "pass": true,
+      "detail": "重建后状态=ready 体积=0.01GB"
+    },
+    {
+      "suite": "main",
+      "id": "preview-copy-export-original",
+      "ac": "AC-19",
+      "name": "删除预览副本后仍可导出（导出始终读原片）",
+      "pass": true,
+      "detail": "无副本时导出 10s H.265 源：error=无 成片=1920×1080 耗时 3.8s"
+    },
+    {
+      "suite": "main",
+      "id": "task-center-snapshot",
+      "ac": "AC-18",
+      "name": "任务中心记录阶段/进度/out_time/speed/预计剩余/取消入口",
+      "pass": true,
+      "detail": "export:done 封装中 100% 成片已生成 | preview-copy:done - 100% 预览副本已就绪 | export:canceled 封装中 0% 已取消，临时文件已清理 | export:done 封装中 100% 成片已生成 | export:done 封装中 100% 成片已生成 | export:done 封装中 100% 成片已生成",
+      "evidence": {
+        "id": "export_mxx9jigl_ux39kf",
+        "kind": "export",
+        "label": "视频导出",
+        "state": "done",
+        "progress": 100,
+        "startedAt": "2026-12-21T12:40:37.948Z",
+        "updatedAt": "2026-12-21T12:40:41.674Z",
+        "cancellable": false,
+        "canceling": false,
+        "stage": "封装中",
+        "outTimeMs": 10000,
+        "totalMs": 10000,
+        "outputPath": "/tmp/qj-acc/out/ac19-hevc-no-preview.mp4",
+        "sizeBytes": 10674020,
+        "message": "成片已生成"
+      }
+    },
+    {
+      "suite": "model",
+      "id": "model-no-source",
+      "ac": "AC-10",
+      "name": "未配置下载源：给出可读提示（不静默失败）",
+      "pass": true,
+      "detail": "未配置模型下载源（QINGJIAN_MODEL_BASE_URL），当前环境无法联网下载模型。可在设置页“导入本地模型”离线安装，或勾选“使用演示引擎”验证流程。"
+    },
+    {
+      "suite": "model",
+      "id": "model-download-full",
+      "ac": "AC-07 / AC-10",
+      "name": "模型下载：进度事件、体积校验、manifest 记录、状态就绪",
+      "pass": true,
+      "detail": "文件 60MB；状态=ready；进度事件 3 条；最终事件=ready"
+    },
+    {
+      "suite": "model",
+      "id": "model-cancel-resume",
+      "ac": "AC-07 / AC-10 / AC-18",
+      "name": "模型下载取消保留 .part，再次下载按 Range 从断点续传",
+      "pass": true,
+      "detail": "取消前 .part=2.5MB 状态=partial；续传 Range=bytes=2621440-；完成后=ready"
+    },
+    {
+      "suite": "model",
+      "id": "model-corrupt-recover",
+      "ac": "AC-10",
+      "name": "SHA-256 校验失败可读提示并保留 .part，修正后可恢复为就绪",
+      "pass": true,
+      "detail": "错误=模型 SHA-256 校验失败，请删除 .part 后重新下载；失败后状态=partial（.part 60MB，保留=true）；恢复后=ready"
+    },
+    {
+      "suite": "model",
+      "id": "model-corrupt-state",
+      "ac": "AC-07 / AC-10",
+      "name": "模型文件被截断时标记损坏，删除后回到缺失",
+      "pass": true,
+      "detail": "截断后=corrupt（模型文件体积与记录不一致（记录 60MB，实际 0MB），建议删除后重新下载）；删除后=missing"
+    },
+    {
+      "suite": "model",
+      "id": "model-task-center",
+      "ac": "AC-18",
+      "name": "任务中心记录模型下载阶段/体积/取消说明",
+      "pass": true,
+      "detail": "done 下载中 60.0 MB / 60.0 MB"
+    },
+    {
+      "suite": "pure",
+      "id": "media-src-1080p30-h264-8bit.mp4",
+      "ac": "AC-02 / AC-19",
+      "name": "真实 ffprobe 判定：src-1080p30-h264-8bit.mp4",
+      "pass": true,
+      "detail": "codec=h264 1920x1080 30.0fps 8bit hdr=false → ok=true preview=false"
+    },
+    {
+      "suite": "pure",
+      "id": "media-src-4k30-h264-8bit.mp4",
+      "ac": "AC-02 / AC-19",
+      "name": "真实 ffprobe 判定：src-4k30-h264-8bit.mp4",
+      "pass": true,
+      "detail": "codec=h264 3840x2160 30.0fps 8bit hdr=false → ok=true preview=false note=4K H.264 源 · 固定 1080p 画布降采样预览"
+    },
+    {
+      "suite": "pure",
+      "id": "media-src-4k30-hevc-8bit-sdr.mp4",
+      "ac": "AC-02 / AC-19",
+      "name": "真实 ffprobe 判定：src-4k30-hevc-8bit-sdr.mp4",
+      "pass": true,
+      "detail": "codec=hevc 3840x2160 30.0fps 8bit hdr=false → ok=true preview=true note=4K H.265 源 · 需要 1080p H.264 预览副本（导出读原片）"
+    },
+    {
+      "suite": "pure",
+      "id": "media-src-4k30-hevc-10bit-hdr.mp4",
+      "ac": "AC-02 / AC-19",
+      "name": "真实 ffprobe 判定：src-4k30-hevc-10bit-hdr.mp4",
+      "pass": true,
+      "detail": "codec=hevc 3840x2160 30.0fps 10bit hdr=true → ok=false preview=false reason=源码为 10bit（hevc），不支持 10bit/HDR，请转码为 SDR 8bit H.264/H.265 后重新导入"
+    },
+    {
+      "suite": "pure",
+      "id": "media-src-1080p30-h264-10bit.mp4",
+      "ac": "AC-02 / AC-19",
+      "name": "真实 ffprobe 判定：src-1080p30-h264-10bit.mp4",
+      "pass": true,
+      "detail": "codec=h264 1920x1080 30.0fps 10bit hdr=false → ok=false preview=false reason=源码为 10bit（h264），不支持 10bit/HDR，请转码为 SDR 8bit H.264/H.265 后重新导入"
+    },
+    {
+      "suite": "pure",
+      "id": "media-src-1080p60-h264-8bit.mp4",
+      "ac": "AC-02 / AC-19",
+      "name": "真实 ffprobe 判定：src-1080p60-h264-8bit.mp4",
+      "pass": true,
+      "detail": "codec=h264 1920x1080 60.0fps 8bit hdr=false → ok=true preview=false note=60fps 源按 30fps 时间线处理"
+    },
+    {
+      "suite": "pure",
+      "id": "media-10bit-hdr-flags",
+      "ac": "AC-02 / AC-19",
+      "name": "10bit HDR 源同时识别 10bit 与 HDR 标记",
+      "pass": true,
+      "detail": "bitDepth=10 hdr=true"
+    },
+    {
+      "suite": "pure",
+      "id": "media-10gb-limit",
+      "ac": "AC-02 / AC-15",
+      "name": "单文件 10GB 上限与 4K 时长估算",
+      "pass": true,
+      "detail": "10GB=importable? false；10GB+1B 阻止=true；32Mbps 源 10GB≈41.7 分钟"
+    },
+    {
+      "suite": "pure",
+      "id": "project-180-boundary",
+      "ac": "AC-03 / AC-15",
+      "name": "180 分钟正好可入轨，超出 1 秒阻止（V1 入轨路径）",
+      "pass": true,
+      "detail": "3×60min=180min，exceeds=false；追加第 4 段=false（项目总时长不能超过 180 分钟，已阻止添加）；A1 179min 起=false（项目总时长不能超过 180 分钟，已阻止添加）"
+    },
+    {
+      "suite": "pure",
+      "id": "project-long-hint",
+      "ac": "AC-03",
+      "name": "长项目阈值（>30 分钟）与 180 分钟上限判定",
+      "pass": true,
+      "detail": "isLongProject(30min)=false，isLongProject(30min+1ms)=true"
+    },
+    {
+      "suite": "pure",
+      "id": "export-specs",
+      "ac": "AC-12 / AC-19",
+      "name": "两档导出规格固定 16:9/30fps/H.264+AAC，4K 有 2× ASS",
+      "pass": true,
+      "detail": "1080p:1920x1080@30 8Mbps ass×1 | 4K 30fps:3840x2160@30 30Mbps ass×2"
+    },
+    {
+      "suite": "pure",
+      "id": "export-estimate-3h",
+      "ac": "AC-12 / AC-15 / AC-17",
+      "name": "3 小时成片估算与所需空间口径（1080p 9–13GB、4K 20–50GB、4K 需 40–65GB）",
+      "pass": true,
+      "detail": "1080p 成片 10.51GB / 所需 20.00GB；4K 成片 38.72GB / 所需 50.33GB"
+    },
+    {
+      "suite": "pure",
+      "id": "export-space-rules",
+      "ac": "AC-17",
+      "name": "空间预检分级：<20GB 阻止 1080p；4K 不足阻止但可改 1080p；FAT32/跨卷阻止",
+      "pass": true,
+      "detail": "200GB 1080p=true；19GB 1080p=false（1080p 需要至少 20GB 可用空间（当前 19GB））；30GB 4K=false canUse1080p=true；FAT32=false；跨卷=false"
+    },
+    {
+      "suite": "pure",
+      "id": "export-4k-time-hint",
+      "ac": "AC-15 / AC-19",
+      "name": "4K 3h 预计耗时区间（0.3–0.5× 实时 → 6–10 小时）",
+      "pass": true,
+      "detail": "min=6.0h max=10.0h"
+    },
+    {
+      "suite": "pure",
+      "id": "export-upscale-hint",
+      "ac": "AC-12 / AC-19",
+      "name": "1080p 源导 4K 有放大提示且不阻止",
+      "pass": true,
+      "detail": "hasUpscaleSource(1080p 源)=true；空间足够时仅提示不阻止（见 main-flows 4K 导出）"
+    },
+    {
+      "suite": "pure",
+      "id": "ass-two-scales",
+      "ac": "AC-06 / AC-12 / AC-19",
+      "name": "ASS 1080p 与 4K 两套比例（字号/描边/边距 2×，位置与 PlayRes 一致）",
+      "pass": true,
+      "detail": "1080p F=48 O=3 MV=60 ML=40；4K F=96 O=6 MV=120 ML=80"
+    },
+    {
+      "suite": "pure",
+      "id": "srt-format",
+      "ac": "AC-06 / AC-09",
+      "name": "SRT：按开始时间、UTF-8 无 BOM、标准时间码、不写样式",
+      "pass": true,
+      "detail": "首行=00:00:00,000 --> 00:00:02,000"
+    },
+    {
+      "suite": "pure",
+      "id": "model-catalog",
+      "ac": "AC-07 / AC-18",
+      "name": "模型目录仅 base/small/medium + Opus-MT int8，默认 small，提示 350–500MB",
+      "pass": true,
+      "detail": "asr-base, asr-small, asr-medium, opus-mt-int8；默认=small；提示=默认组合 ASR small（约 200–300MB）+ Opus-MT int…"
+    },
+    {
+      "suite": "pure",
+      "id": "model-states",
+      "ac": "AC-07 / AC-10",
+      "name": "模型状态：缺失/续传/过小损坏/manifest 不一致/就绪",
+      "pass": true,
+      "detail": "{\"missing\":\"missing\",\"partial\":\"partial\",\"corruptSmall\":\"corrupt\",\"corruptManifest\":\"corrupt\",\"ready\":\"ready\"}"
+    },
+    {
+      "suite": "pure",
+      "id": "asr-chunk-plan",
+      "ac": "AC-18",
+      "name": "ASR 25 分钟单片段切 3 块（10 分钟/块、5 秒重叠、时间线映射）",
+      "pass": true,
+      "detail": "#0 0–600000 (overlap 0)；#1 595000–1195000 (overlap 5000)；#2 1190000–1500000 (overlap 5000)"
+    },
+    {
+      "suite": "pure",
+      "id": "asr-estimate-180",
+      "ac": "AC-18",
+      "name": "180 分钟 small 预计耗时提示（约 3 小时，文档 3–4.5h 区间下界）",
+      "pass": true,
+      "detail": "estimateAsrTimeMs(180min, small)=3.0h；超出预估 2× 时提示切换 base"
+    },
+    {
+      "suite": "pure",
+      "id": "asr-overlap-dedupe",
+      "ac": "AC-18",
+      "name": "重叠区按时间窗口 + 文本归一化去重",
+      "pass": true,
+      "detail": "合并后 1 段：595000-600000 重叠区内容"
+    },
+    {
+      "suite": "pure",
+      "id": "asr-import-modes",
+      "ac": "AC-08 / AC-09",
+      "name": "识别结果导入：replace 覆盖、append 跳过重叠并计数",
+      "pass": true,
+      "detail": "replace→1 条；append→已有字幕/追加字幕（跳过 0）"
+    },
+    {
+      "suite": "pure",
+      "id": "timeline-no-gap",
+      "ac": "AC-04",
+      "name": "V1 无空隙：波纹裁剪后自动前移、分割右段 sourceIn 同步、波纹删除、重排",
+      "pass": true,
+      "detail": "裁剪后片段 2 起点=8000ms；分割=3 段（右段 sourceIn=5000）；删除后首段起点=0ms 连续=true；重排=true；裁到极限时长=33ms"
+    },
+    {
+      "suite": "pure",
+      "id": "audio-mix-limits",
+      "ac": "AC-11",
+      "name": "音量 0–200%、淡化 ≤5s 且 ≤片段一半、A1 自由起点不重叠",
+      "pass": true,
+      "detail": "音量=2 淡入=5000ms 淡出=5000ms；A1 片段=0-20000,20000-40000"
+    },
+    {
+      "suite": "pure",
+      "id": "tr-batch-plan",
+      "ac": "AC-18",
+      "name": "翻译 450 行切 3 批（200/200/50）",
+      "pass": true,
+      "detail": "#0 0-200；#1 200-400；#2 400-450"
+    },
+    {
+      "suite": "pure",
+      "id": "tr-resume",
+      "ac": "AC-18",
+      "name": "翻译续跑：从第一个未完成批继续、已完成批不重跑、失败行可重试",
+      "pass": true,
+      "detail": "nextBatch=1 completed=1 done=397 failed=53 待重跑行=3"
+    },
+    {
+      "suite": "pure",
+      "id": "tr-apply",
+      "ac": "AC-09 / AC-18",
+      "name": "译文回写：成功行写译文、失败行保留原文并标记可重试",
+      "pass": true,
+      "detail": "结果行 400；已译 397；失败标记 3；未参与/保留原文 53"
+    },
+    {
+      "suite": "pure",
+      "id": "scope-audit",
+      "ac": "AC-13",
+      "name": "渲染层无禁止功能入口（命中均为“不提供/不做”等说明文案）",
+      "pass": true,
+      "detail": "多轨/画中画:0 命中/0 说明；转场:0 命中/0 说明；变速:0 命中/0 说明；调色:0 命中/0 说明；关键帧:0 命中/0 说明；蒙版:0 命中/0 说明；云同步:1 命中/1 说明；字体导入入口:2 命中/2 说明；large ASR 档:1 命中/1 说明；Qwen:1 命中/1 说明；软字幕封装:1 命中/1 说明；4K60:1 命中/1 说明；原始分辨率切换:1 命中/1 说明；撤销/重做入口:12 命中/12 说明",
+      "evidence": []
+    },
+    {
+      "suite": "pure",
+      "id": "ui-固定 1080p 画布提示",
+      "ac": "AC-05 / AC-12 / AC-15",
+      "name": "界面文案：固定 1080p 画布提示",
+      "pass": true,
+      "detail": "src/editor/PreviewPane.tsx:44"
+    },
+    {
+      "suite": "pure",
+      "id": "ui-预览 app-media://",
+      "ac": "AC-05 / AC-12 / AC-15",
+      "name": "界面文案：预览 app-media://",
+      "pass": true,
+      "detail": "src/editor/PreviewPane.tsx:44"
+    },
+    {
+      "suite": "pure",
+      "id": "ui-导出页预计成片/所需/耗时",
+      "ac": "AC-05 / AC-12 / AC-15",
+      "name": "界面文案：导出页预计成片/所需/耗时",
+      "pass": true,
+      "detail": "src/pages/ExportPage.tsx:347"
+    },
+    {
+      "suite": "pure",
+      "id": "ui-导出页 4K 临时磁盘与内存提示",
+      "ac": "AC-05 / AC-12 / AC-15",
+      "name": "界面文案：导出页 4K 临时磁盘与内存提示",
+      "pass": true,
+      "detail": "src/pages/ExportPage.tsx:298"
+    },
+    {
+      "suite": "pure",
+      "id": "ui-长项目提示",
+      "ac": "AC-05 / AC-12 / AC-15",
+      "name": "界面文案：长项目提示",
+      "pass": true,
+      "detail": "src/editor/AiSubtitleDialog.tsx:759"
+    },
+    {
+      "suite": "pure",
+      "id": "ui-任务中心",
+      "ac": "AC-05 / AC-12 / AC-15",
+      "name": "界面文案：任务中心",
+      "pass": true,
+      "detail": "src/components/TaskDock.tsx:9"
+    },
+    {
+      "suite": "pure",
+      "id": "preview-no-file-protocol",
+      "ac": "AC-05 / AC-16",
+      "name": "渲染层不直接用 file:// 读取素材（统一 app-media://）",
+      "pass": true,
+      "detail": "未发现 file:// 素材地址"
+    },
+    {
+      "suite": "tr-run1",
+      "id": "tr-batch-runtime",
+      "ac": "AC-18",
+      "name": "450 行按 200/200/50 分 3 批，第 1 批完成、第 2 批中途取消",
+      "pass": true,
+      "detail": "engine=opus 批数=3 行数=450 批状态=done/pending/pending"
+    },
+    {
+      "suite": "tr-run1",
+      "id": "tr-cancel-checkpoint",
+      "ac": "AC-10 / AC-18",
+      "name": "取消翻译：检查点保留已完成批、不破坏已有字幕、任务中心可读",
+      "pass": true,
+      "detail": "canceled=true 检查点=canceled；任务中心=canceled/第 1/3 批 · 已译 200/450 行 · 失败 250/已取消，检查点已保留，可从断点继续；取消到清理完成 0.1s"
+    },
+    {
+      "suite": "tr-run2",
+      "id": "tr-resume-after-restart",
+      "ac": "AC-18",
+      "name": "应用重启后续跑：第 1 批不重跑，从第 2 批继续",
+      "pass": true,
+      "detail": "resumed=true；批状态=done/failed/done；已完成 200 行"
+    },
+    {
+      "suite": "tr-run2",
+      "id": "tr-batch-failure",
+      "ac": "AC-10 / AC-18",
+      "name": "批次失败：失败行保留原文并标记，其余批次继续完成，可重试失败项",
+      "pass": true,
+      "detail": "message=翻译完成，200 行失败（已保留原文，可重试失败项）；失败批错误=Opus-MT 翻译失败（退出码 1）：opus-stub: 模拟第 0001 批翻译失败"
+    },
+    {
+      "suite": "tr-run3",
+      "id": "tr-retry-failed-only",
+      "ac": "AC-09 / AC-18",
+      "name": "重试失败项：只重跑第 2 批，已完成批与后续批不重跑",
+      "pass": true,
+      "detail": "调用次数：第 1 批 1、第 2 批 2→3、第 3 批 1→1；批量重跑耗时 0.6s（stub，仅验证流程）"
+    },
+    {
+      "suite": "tr-run3",
+      "id": "tr-complete-apply",
+      "ac": "AC-09",
+      "name": "翻译完成后 450 行全部成功并可回写、导出 SRT/ASS",
+      "pass": true,
+      "detail": "检查点=done；结果 450 行，回写成功 450；SRT 450 条；message=翻译完成，共 450 行"
+    },
+    {
+      "suite": "tr-run3",
+      "id": "tr-task-center",
+      "ac": "AC-18",
+      "name": "任务中心显示批次、已译行数、失败行与预计剩余",
+      "pass": true,
+      "detail": "detail=第 3/3 批 · 已译 450/450 行 state=done"
+    }
+  ]
+}
