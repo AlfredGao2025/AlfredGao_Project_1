@@ -302,6 +302,7 @@ function emitProgress(
     lineCount: job.checkpoint.totalLines,
     doneLines: resume.doneLines,
     failedLines: resume.failedLines,
+    notStartedLines: resume.notStartedLines,
     etaMs: job.engine === 'demo' ? null : etaMs,
     speed: job.engine === 'demo' ? undefined : speed,
     elapsedMs: elapsed,

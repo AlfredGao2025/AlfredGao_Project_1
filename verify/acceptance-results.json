@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-21T12:41:00.561Z",
+  "generatedAt": "2026-12-21T12:45:45.900Z",
   "environment": {
     "platform": "linux x64",
     "node": "v22.22.0",
@@ -945,7 +945,7 @@
       "ac": "AC-18",
       "name": "翻译续跑：从第一个未完成批继续、已完成批不重跑、失败行可重试",
       "pass": true,
-      "detail": "nextBatch=1 completed=1 done=397 failed=53 待重跑行=3"
+      "detail": "nextBatch=1 completed=1 done=397 failed=3 未开始=50 待重跑行=3"
     },
     {
       "suite": "pure",
@@ -1034,7 +1034,7 @@
       "ac": "AC-10 / AC-18",
       "name": "取消翻译：检查点保留已完成批、不破坏已有字幕、任务中心可读",
       "pass": true,
-      "detail": "canceled=true 检查点=canceled；任务中心=canceled/第 1/3 批 · 已译 200/450 行 · 失败 250/已取消，检查点已保留，可从断点继续；取消到清理完成 0.1s"
+      "detail": "canceled=true 检查点=canceled；任务中心=canceled/第 1/3 批 · 已译 200/450 行 · 未开始 250 行/已取消，检查点已保留，可从断点继续；取消到清理完成 0.1s"
     },
     {
       "suite": "tr-run2",
@@ -1050,7 +1050,7 @@
       "ac": "AC-10 / AC-18",
       "name": "批次失败：失败行保留原文并标记，其余批次继续完成，可重试失败项",
       "pass": true,
-      "detail": "message=翻译完成，200 行失败（已保留原文，可重试失败项）；失败批错误=Opus-MT 翻译失败（退出码 1）：opus-stub: 模拟第 0001 批翻译失败"
+      "detail": "message=翻译完成，200 行失败（已保留原文，可重试失败项）；任务中心=第 3/3 批 · 已译 250/450 行 · 失败 200 行；失败批错误=Opus-MT 翻译失败（退出码 1）：opus-stub: 模拟第 0001 批翻译失败"
     },
     {
       "suite": "tr-run3",
@@ -1058,7 +1058,7 @@
       "ac": "AC-09 / AC-18",
       "name": "重试失败项：只重跑第 2 批，已完成批与后续批不重跑",
       "pass": true,
-      "detail": "调用次数：第 1 批 1、第 2 批 2→3、第 3 批 1→1；批量重跑耗时 0.6s（stub，仅验证流程）"
+      "detail": "调用次数：第 1 批 1、第 2 批 2→3、第 3 批 1→1；批量重跑耗时 0.5s（stub，仅验证流程）"
     },
     {
       "suite": "tr-run3",

@@ -190,7 +190,13 @@ export interface TranslationResumeState {
   completedBatches: number;
   /** 已成功的行数（含部分成功批次内的成功行） */
   doneLines: number;
+  /** 已调用引擎但未拿到译文的行数（批次 failed/partial 内的空结果） */
   failedLines: number;
+  /**
+   * 未开始（含已取消）的行数：所属批次仍为 pending，从未调用引擎。
+   * 取消后这些行不是失败，不能计入 failedLines，否则任务中心会误报“失败 250 行”。
+   */
+  notStartedLines: number;
   /** 是否所有行都已成功翻译 */
   finished: boolean;
   /** 是否有失败行可在完成后重试 */
@@ -203,15 +209,20 @@ export function resumeTranslation(checkpoint: TranslationCheckpoint): Translatio
   let completedBatches = 0;
   let doneLines = 0;
   let failedLines = 0;
+  let notStartedLines = 0;
 
   for (const batch of checkpoint.batches) {
+    // pending 批从未调用引擎（取消/未开始）；failed/partial/done 批已尝试过
+    const attempted = batch.status !== 'pending';
     let batchDone = true;
     for (const result of batch.results) {
-      if (result?.text) doneLines += 1;
-      else {
-        batchDone = false;
-        failedLines += 1;
+      if (result?.text) {
+        doneLines += 1;
+        continue;
       }
+      batchDone = false;
+      if (attempted) failedLines += 1;
+      else notStartedLines += 1;
     }
     if (batchDone) {
       completedBatches += 1;
@@ -225,7 +236,8 @@ export function resumeTranslation(checkpoint: TranslationCheckpoint): Translatio
     completedBatches,
     doneLines,
     failedLines,
-    finished: failedLines === 0 && doneLines === checkpoint.totalLines,
+    notStartedLines,
+    finished: failedLines === 0 && notStartedLines === 0 && doneLines === checkpoint.totalLines,
     hasFailures: failedLines > 0,
   };
 }

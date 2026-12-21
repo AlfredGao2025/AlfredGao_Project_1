@@ -162,7 +162,10 @@ async function main() {
         project.subtitles.every((item) => item.text.startsWith('Sentence')) &&
         task?.state === 'canceled' &&
         /检查点/.test(task?.message ?? '') &&
-        /第 \d\/3 批/.test(task?.detail ?? ''),
+        /第 \d\/3 批/.test(task?.detail ?? '') &&
+        /未开始 250 行/.test(task?.detail ?? '') &&
+        !/失败/.test(task?.detail ?? '') &&
+        event.failedLines === 0,
       detail: `canceled=${event.canceled} 检查点=${checkpoint?.status}；任务中心=${task?.state}/${task?.detail}/${task?.message}；取消到清理完成 ${(cancelWallMs / 1000).toFixed(1)}s`,
     });
 
@@ -178,6 +181,7 @@ async function main() {
     const { event } = await waiting.done;
     waiting.off();
     const checkpoint = readCheckpoint();
+    const task = taskCenter.listTasks().find((item) => item.id === started.jobId);
 
     rec.check({
       id: 'tr-resume-after-restart',
@@ -199,8 +203,10 @@ async function main() {
         /200 行失败/.test(event.message ?? '') &&
         checkpoint?.status === 'done' &&
         checkpoint.batches[1].results.every((r) => r.text === null && Boolean(r.error)) &&
-        checkpoint.batches[2].results.every((r) => Boolean(r.text)),
-      detail: `message=${event.message}；失败批错误=${checkpoint?.batches[1].results[0]?.error}`,
+        checkpoint.batches[2].results.every((r) => Boolean(r.text)) &&
+        /失败 200 行/.test(task?.detail ?? '') &&
+        !/未开始/.test(task?.detail ?? ''),
+      detail: `message=${event.message}；任务中心=${task?.detail}；失败批错误=${checkpoint?.batches[1].results[0]?.error}`,
     });
 
     rec.save({ checkpoint, stubInvocations: logLines() });

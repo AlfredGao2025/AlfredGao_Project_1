@@ -933,7 +933,8 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                       <span className="muted small">
                         第 {Math.min(trProgress.batchIndex, trProgress.batchCount)}/{trProgress.batchCount} 批 ·
                         完成 {trProgress.doneLines}/{trProgress.lineCount} 行
-                        {trProgress.failedLines > 0 ? ` · 未完成/失败 ${trProgress.failedLines}` : ''}
+                        {trProgress.notStartedLines > 0 ? ` · 未开始 ${trProgress.notStartedLines}` : ''}
+                        {trProgress.failedLines > 0 ? ` · 失败 ${trProgress.failedLines}` : ''}
                         {trProgress.etaMs ? ` · 约剩 ${formatDuration(trProgress.etaMs)}` : ''}
                         {trProgress.speed ? ` · ${trProgress.speed.toFixed(1)} 行/秒` : ''}
                         {trProgress.elapsedMs ? ` · 已用 ${formatDuration(trProgress.elapsedMs)}` : ''}

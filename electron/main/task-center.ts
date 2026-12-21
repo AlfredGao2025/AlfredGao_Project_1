@@ -182,9 +182,10 @@ function onTranslateEvent(event: TranslationProgressEvent): void {
     state,
     stage: TRANSLATE_STAGES[event.stage],
     progress: event.progress,
-    detail: `第 ${Math.min(batchTotal, event.batchIndex)}/${batchTotal} 批 · 已译 ${event.doneLines}/${event.lineCount} 行${
-      event.failedLines > 0 ? ` · 失败 ${event.failedLines}` : ''
-    }`,
+    detail:
+      `第 ${Math.min(batchTotal, event.batchIndex)}/${batchTotal} 批 · 已译 ${event.doneLines}/${event.lineCount} 行` +
+      (event.notStartedLines > 0 ? ` · 未开始 ${event.notStartedLines} 行` : '') +
+      (event.failedLines > 0 ? ` · 失败 ${event.failedLines} 行` : ''),
     speed: event.speed,
     etaMs: event.etaMs,
     error: event.error,

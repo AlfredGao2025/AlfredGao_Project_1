@@ -78,7 +78,9 @@ describe('翻译检查点续跑（TR-02/03）', () => {
     expect(resume.nextBatchIndex).toBe(1);
     expect(resume.completedBatches).toBe(1);
     expect(resume.doneLines).toBe(202);
-    expect(resume.failedLines).toBe(248);
+    // 第 1 批已尝试（partial）：其余 198 行算失败；第 2 批仍 pending：50 行算未开始
+    expect(resume.failedLines).toBe(198);
+    expect(resume.notStartedLines).toBe(50);
     expect(resume.finished).toBe(false);
     expect(resume.hasFailures).toBe(true);
 
@@ -97,6 +99,7 @@ describe('翻译检查点续跑（TR-02/03）', () => {
     const resume = resumeTranslation(checkpoint);
     expect(resume.doneLines).toBe(2);
     expect(resume.failedLines).toBe(1);
+    expect(resume.notStartedLines).toBe(0);
     expect(resume.finished).toBe(false);
     expect(resume.hasFailures).toBe(true);
 
@@ -106,6 +109,32 @@ describe('翻译检查点续跑（TR-02/03）', () => {
       { id: 'sub-1', error: '失败' },
       { id: 'sub-2', text: '三' },
     ]);
+  });
+
+  it('取消后：未开始的行不计入失败，且不当作可重试失败', () => {
+    const lines = buildTranslationLines(subtitles(450));
+    const checkpoint = createTranslationCheckpoint({ jobId: 'tr-cancel', projectId: 'prj-cancel', lines, engine: 'opus' });
+    // 取消时第 0 批完成，第 1、2 批仍为 pending（从未调用引擎）
+    checkpoint.batches[0].status = 'done';
+    checkpoint.batches[0].results = checkpoint.batches[0].results.map((_, index) => ({ text: `译${index}` }));
+    checkpoint.status = 'canceled';
+
+    const resume = resumeTranslation(checkpoint);
+    expect(resume.doneLines).toBe(200);
+    expect(resume.failedLines).toBe(0);
+    expect(resume.notStartedLines).toBe(250);
+    expect(resume.hasFailures).toBe(false);
+    expect(resume.finished).toBe(false);
+    expect(resume.nextBatchIndex).toBe(1);
+    expect(pendingLineIndexes(checkpoint.batches[1])).toHaveLength(200);
+
+    // 批次失败（引擎已尝试但整批无译文）仍算失败，可重试
+    checkpoint.batches[1].status = 'failed';
+    checkpoint.batches[1].results = checkpoint.batches[1].results.map(() => ({ text: null, error: '进程退出' }));
+    const afterFailure = resumeTranslation(checkpoint);
+    expect(afterFailure.failedLines).toBe(200);
+    expect(afterFailure.notStartedLines).toBe(50);
+    expect(afterFailure.hasFailures).toBe(true);
   });
 
   it('字幕文本变化会导致签名失效（重新开始）', () => {

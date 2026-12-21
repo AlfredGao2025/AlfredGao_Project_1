@@ -451,7 +451,10 @@ export interface TranslationProgressEvent {
   batchCount: number;
   lineCount: number;
   doneLines: number;
+  /** 已尝试但未拿到译文的行数（真实失败，可重试） */
   failedLines: number;
+  /** 未开始（含已取消）的行数，不计入失败 */
+  notStartedLines: number;
   etaMs?: number | null;
   /** 翻译速度（行/秒，真实引擎或演示引擎按实际耗时统计） */
   speed?: number;

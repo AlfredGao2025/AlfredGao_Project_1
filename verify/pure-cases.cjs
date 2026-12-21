@@ -593,11 +593,12 @@ for (const [file, expected] of importCases) {
       resume.nextBatchIndex === 1 &&
       resume.completedBatches === 1 &&
       resume.doneLines === 200 + 200 - 3 &&
-      resume.failedLines === 3 + 50 &&
+      resume.failedLines === 3 &&
+      resume.notStartedLines === 50 &&
       resume.hasFailures === true &&
       resume.finished === false &&
       pending.length === 3,
-    detail: `nextBatch=${resume.nextBatchIndex} completed=${resume.completedBatches} done=${resume.doneLines} failed=${resume.failedLines} 待重跑行=${pending.length}`,
+    detail: `nextBatch=${resume.nextBatchIndex} completed=${resume.completedBatches} done=${resume.doneLines} failed=${resume.failedLines} 未开始=${resume.notStartedLines} 待重跑行=${pending.length}`,
   });
 
   const flat = flattenCheckpointResults(checkpoint);
