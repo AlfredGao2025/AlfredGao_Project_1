@@ -28,8 +28,8 @@ const verifyOnly = process.argv.includes('--verify');
 
 /** 最终需要的文件与固定 SHA-256（同时写入 resources/bin/SHA256SUMS.txt） */
 const TARGETS = {
-  'ffmpeg.exe': 'ed8f66cb877087a96f5bbb40a2944f0e764f2ad8870d5cb647360d912e62bc07',
-  'ffprobe.exe': 'df0199f606faa88e9ad192732a7c3987acfb647663534c297772e17730611a08',
+  'ffmpeg.exe': '1fcb0cb525085cc5be3ad4be16799d60786b65cc36951622a018d00f78c0fb5d',
+  'ffprobe.exe': 'dd315ae1b6575220f9a503343d68e55983b5bf966a43c63874f3c646dc83742f',
   'whisper-cli.exe': 'dc1648751878e91acb5cfaa69bd85cff64ede44497a108844ad9d4f106cb14e8',
   'whisper.dll': '4155edb6868810b56423cb0089fee85f4e8739fb86053b269f4e7c6350ec61ff',
   'ggml.dll': '4f681cca3014879e623b9b44f69b0864a9ddd530c32ce05c106105f4eec0897a',
@@ -40,11 +40,12 @@ const TARGETS = {
   'vcruntime140_1.dll': '1f2d41c4aa5db0bc33ebf7b66d72943a817d7ce6cbe880502a9403823633093f',
 };
 
+/** 固定 FFmpeg 8.0 稳定版：master(8.1-dev) 已移除 -filter_complex_script，且行为不可复现 */
 const FFMPEG = {
-  url: 'https://www.gyan.dev/ffmpeg/builds/ffmpeg-release-essentials.zip',
-  size: 119467219,
-  sha: 'b9bbbb3acece000cbeec994f856649354e52c773807841e78908374b24d658fd',
-  name: 'ffmpeg-essentials.zip',
+  url: 'https://github.com/GyanD/codexffmpeg/releases/download/8.0/ffmpeg-8.0-essentials_build.zip',
+  size: 105748282,
+  sha: '647e467caf82b9fa200a562769b5ff4d736aaf725804ed2c64ea9752106fa569',
+  name: 'ffmpeg-8.0-essentials_build.zip',
 };
 
 const WHISPER = {

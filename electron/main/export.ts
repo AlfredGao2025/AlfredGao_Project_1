@@ -25,7 +25,7 @@ import type {
 } from '../../shared/ipc';
 import type { ProjectFile } from '../../shared/types';
 import { detectSubtitleFont, hasCjkText } from './fonts';
-import { ffmpegPath, probeMedia } from './media';
+import { ffmpegPath, filterGraphFileArgs, probeMedia } from './media';
 import { killProcessTree, longTaskSpawnOptions } from './process-tree';
 
 /**
@@ -439,7 +439,7 @@ export async function startExport(request: ExportStartRequest): Promise<ExportSt
 
     const args = ['-hide_banner', '-v', 'error', '-nostdin', '-y'];
     for (const input of plan.inputs) args.push('-i', input);
-    args.push('-filter_complex_script', filterPath);
+    args.push(...(await filterGraphFileArgs(filterPath)));
     args.push(...plan.outputArgs);
 
     const child = spawn(ffmpegPath(), args, longTaskSpawnOptions());

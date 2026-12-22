@@ -37,6 +37,44 @@ export function ffmpegPath(): string {
   return binaryPath('ffmpeg');
 }
 
+let ffmpegVersionCache: Promise<{ major: number; minor: number } | null> | null = null;
+
+/** 读取 ffmpeg 主/次版本（用于选择滤镜图传参方式；读取失败返回 null） */
+export function ffmpegVersion(): Promise<{ major: number; minor: number } | null> {
+  if (!ffmpegVersionCache) {
+    ffmpegVersionCache = new Promise((resolve) => {
+      execFile(
+        ffmpegPath(),
+        ['-hide_banner', '-version'],
+        { timeout: FFPROBE_TIMEOUT_MS },
+        (error, stdout) => {
+          if (error) {
+            resolve(null);
+            return;
+          }
+          const match = /ffmpeg version (\d+)\.(\d+)/.exec(stdout);
+          resolve(match ? { major: Number(match[1]), minor: Number(match[2]) } : null);
+        },
+      );
+    });
+  }
+  return ffmpegVersionCache;
+}
+
+/**
+ * 以文件方式传入 filter_complex 的参数（版本兼容）
+ * - `-filter_complex_script <file>`：7.1 起弃用，8.1-dev/master 已移除；
+ * - `-/filter_complex <file>`：7.1 起可用。
+ * 取交集策略：≥7.1 用新语法，更老版本回退旧语法；版本未知时保持旧语法。
+ */
+export async function filterGraphFileArgs(path: string): Promise<string[]> {
+  const version = await ffmpegVersion();
+  const supportsNew = Boolean(
+    version && (version.major > 7 || (version.major === 7 && version.minor >= 1)),
+  );
+  return supportsNew ? ['-/filter_complex', path] : ['-filter_complex_script', path];
+}
+
 /** ffprobe 可执行文件路径 */
 export function ffprobePath(): string {
   return binaryPath('ffprobe');
