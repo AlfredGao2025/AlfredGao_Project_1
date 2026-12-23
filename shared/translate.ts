@@ -121,6 +121,10 @@ export interface TranslationCheckpoint {
   language: TranslateLanguage;
   targetLanguage: typeof TRANSLATE_TARGET_LANGUAGE;
   engine: string;
+  /** 实际使用的模型（qwen: 3b/7b；opus: en/ja），写进检查点便于日志与任务中心展示 */
+  engineModel?: string;
+  /** 引擎选择/回退原因（为空表示按默认引擎） */
+  engineReason?: string;
   createdAt: string;
   updatedAt: string;
   status: 'running' | 'done' | 'canceled' | 'failed';
@@ -143,6 +147,8 @@ export function createTranslationCheckpoint(input: {
   projectId: string;
   lines: TranslationLine[];
   engine: string;
+  engineModel?: string;
+  engineReason?: string;
   language?: TranslateLanguage;
   batchSize?: number;
   now?: Date;
@@ -161,6 +167,8 @@ export function createTranslationCheckpoint(input: {
     language: input.language ?? 'auto',
     targetLanguage: TRANSLATE_TARGET_LANGUAGE,
     engine: input.engine,
+    engineModel: input.engineModel,
+    engineReason: input.engineReason,
     createdAt: timestamp,
     updatedAt: timestamp,
     status: 'running',
@@ -402,4 +410,17 @@ export function demoTranslateText(text: string, language: string): string {
   const hit = dict[text.trim().toLowerCase()];
   if (hit) return hit;
   return `[演示] ${text.trim()}`;
+}
+
+/** 引擎展示名（界面/任务中心/日志统一口径） */
+export function translationEngineLabel(engine: string, model?: string): string {
+  if (engine === 'demo') return '演示引擎';
+  if (engine === 'qwen') {
+    if (model === '7b') return 'Qwen2.5-7B';
+    if (model === '3b') return 'Qwen2.5-3B';
+    return 'Qwen';
+  }
+  if (model === 'ja') return 'Opus-MT ja→zh';
+  if (model === 'en') return 'Opus-MT en→zh';
+  return 'Opus-MT int8';
 }

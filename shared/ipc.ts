@@ -1,5 +1,5 @@
 import type { ExportPresetId } from './constants';
-import type { MediaAsset, ProjectFile } from './types';
+import type { MediaAsset, ProjectFile, Subtitle } from './types';
 import type { SpaceAssessment } from './export';
 import type { AsrLanguage, AsrSegment } from './asr';
 import type { AsrTier, ModelState } from './models';
@@ -280,6 +280,15 @@ export interface ExportStartResult {
   outputPath: string;
 }
 
+/** SRT 导出请求（SUB-04）：默认输出双语（原文 + 译文） */
+export interface SrtSaveRequest {
+  /** 待导出的字幕（主进程按开始时间排序后生成，不写样式） */
+  subtitles: Subtitle[];
+  defaultName: string;
+  /** true（默认）= 原文 + 译文双语；false = 单语（当前文本） */
+  bilingual?: boolean;
+}
+
 // ---------- M3 本地模型 / ASR / 翻译 ----------
 
 /** 本地模型条目（设置页与智能字幕弹窗共用） */
@@ -450,7 +459,7 @@ export interface TranslationStartRequest {
   retryFailed?: boolean;
 }
 
-export type TranslationEngineId = 'opus' | 'demo';
+export type TranslationEngineId = 'opus' | 'qwen' | 'demo';
 
 export interface TranslationStartResult {
   jobId: string;
@@ -491,6 +500,10 @@ export interface TranslationResult {
   jobId: string;
   projectId: string;
   engine: TranslationEngineId;
+  /** 实际使用的模型（qwen: 3b/7b；opus: en/ja） */
+  engineModel?: string;
+  /** 引擎选择/回退原因（有回退时非空） */
+  engineReason?: string;
   sourceLanguage: TranslateLanguage;
   targetLanguage: 'zh';
   status: 'running' | 'done' | 'canceled' | 'failed';
@@ -606,8 +619,8 @@ export interface QingJianApi {
   onExportEvent(callback: (event: ExportProgressEvent) => void): () => void;
   /** 查询当前/最近一次导出状态（离开导出页后仍可恢复进度） */
   getExportStatus(): Promise<ExportRuntimeStatus>;
-  /** SRT 保存对话框（UTF-8） */
-  saveSrt(content: string, defaultName: string): Promise<{ saved: boolean; path?: string }>;
+  /** SRT 保存对话框（UTF-8）：默认输出双语（原文 + 译文） */
+  saveSrt(request: SrtSaveRequest): Promise<{ saved: boolean; path?: string }>;
   /** 本地模型仓库总览（状态/体积/引擎检测/磁盘） */
   listModels(): Promise<ModelOverview>;
   /** 下载指定模型（保留 .part 可续传；未配置下载源时给出可读错误） */

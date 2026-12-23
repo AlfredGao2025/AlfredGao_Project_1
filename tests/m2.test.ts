@@ -13,7 +13,7 @@ import {
   updateSubtitleStyle,
   updateSubtitleText,
 } from '../shared/subtitles';
-import { toSrt } from '../shared/srt';
+import { toSrt, toSrtBilingual } from '../shared/srt';
 import { assTime, buildAss, colorToAss, escapeAssText } from '../shared/ass';
 import {
   assessExportSpace,
@@ -258,6 +258,34 @@ describe('SRT 导出（SUB-04）', () => {
 
   it('无字幕返回空字符串', () => {
     expect(toSrt([])).toBe('');
+  });
+});
+
+describe('SRT 双语导出（SUB-04）', () => {
+  const translated: Subtitle = {
+    id: 'a',
+    startMs: 1000,
+    endMs: 2500,
+    text: '你好世界',
+    lang: 'zh',
+    translated: true,
+    sourceText: 'Hello world',
+  };
+
+  it('双语：同一序号块内先原文、后译文', () => {
+    expect(toSrtBilingual([translated])).toBe(
+      '1\n00:00:01,000 --> 00:00:02,500\nHello world\n你好世界\n',
+    );
+  });
+
+  it('无译文时只输出原文', () => {
+    const plain: Subtitle = { id: 'b', startMs: 0, endMs: 900, text: '只有原文', lang: 'zh' };
+    expect(toSrtBilingual([plain])).toBe('1\n00:00:00,000 --> 00:00:00,900\n只有原文\n');
+    expect(toSrtBilingual([])).toBe('');
+  });
+
+  it('单语输出保持原样（只输出当前文本）', () => {
+    expect(toSrt([translated])).toBe('1\n00:00:01,000 --> 00:00:02,500\n你好世界\n');
   });
 });
 

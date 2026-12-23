@@ -44,6 +44,15 @@ export interface AsrSegment {
   text: string;
 }
 
+/** 长段拆条：按标点/字符/时长把一条识别段拆成多条字幕级片段（实现见 shared/asr-split.ts） */
+export {
+  ASR_SPLIT_MAX_MS,
+  ASR_SPLIT_MAX_CHARS,
+  ASR_SPLIT_MIN_MS,
+  splitLongAsrSegment,
+  type SplitAsrSegment,
+} from './asr-split';
+
 /** 一个待处理的音频块（含时间线映射信息） */
 export interface AsrChunkPlan {
   /** 全项目内递增的块序号 */

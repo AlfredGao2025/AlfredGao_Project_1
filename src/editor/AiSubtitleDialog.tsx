@@ -13,6 +13,7 @@ import {
   applyTranslationResults,
   buildTranslationLines,
   estimateTranslationTimeMs,
+  translationEngineLabel,
   type TranslateLanguage,
   type TranslationApplyMode,
 } from '@shared/translate';
@@ -511,9 +512,10 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
         trJobRef.current = result.jobId;
         setTrJobId(result.jobId);
         setTrNotice(
-          `${result.resumed ? '已从检查点继续' : retryFailed ? '正在重试失败项' : '已开始翻译'}：${
-            result.engine === 'demo' ? '演示引擎' : 'Opus-MT int8'
-          }，${result.lineCount} 行 / ${result.batchCount} 批`,
+          `${result.resumed ? '已从检查点继续' : retryFailed ? '正在重试失败项' : '已开始翻译'}：${translationEngineLabel(
+            result.engine,
+            result.engineModel,
+          )}，${result.lineCount} 行 / ${result.batchCount} 批`,
         );
       } catch (error: unknown) {
         setTrBusy(false);
@@ -1024,12 +1026,17 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                 <section className="ai-section">
                   <h3 className="ai-section-title">
                     翻译结果
-                    <span className="badge">{trResult.engine === 'demo' ? '演示引擎' : 'Opus-MT int8'}</span>
+                    <span className="badge">
+                      {translationEngineLabel(trResult.engine, trResult.engineModel)}
+                    </span>
                     <span className="badge">{trResult.lines.length} 行</span>
                     {trResult.failedCount > 0 ? (
                       <span className="badge badge-danger">{trResult.failedCount} 行失败</span>
                     ) : null}
                   </h3>
+                  {trResult.engineReason ? (
+                    <p className="hint small">引擎说明：{trResult.engineReason}</p>
+                  ) : null}
                   <div className="ai-preview">
                     {trResult.lines.slice(0, 50).map((line) => (
                       <div key={line.id} className="ai-preview-row ai-preview-row-translate">

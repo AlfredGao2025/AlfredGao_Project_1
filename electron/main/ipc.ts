@@ -26,12 +26,14 @@ import type {
   RetranslateSubtitleRequest,
   RetranslateSubtitleResult,
   SaveProjectResult,
+  SrtSaveRequest,
   TranslationStartRequest,
   TranslationStartResult,
 } from '../../shared/ipc';
 import { APP_NAME } from '../../shared/constants';
 import { createId } from '../../shared/project';
 import { evaluateCompatibility, exceedsFileLimit, formatBytes, type ProbeInfo } from '../../shared/media';
+import { toSrt, toSrtBilingual } from '../../shared/srt';
 import type { MediaAsset, ProjectFile } from '../../shared/types';
 import { allowMediaPaths } from './app-media';
 import {
@@ -485,7 +487,11 @@ export function registerIpcHandlers(): void {
 
   ipcMain.handle(
     IPC_CHANNELS.srtSave,
-    async (_event, content: string, defaultName: string): Promise<{ saved: boolean; path?: string }> => {
+    async (_event, request: SrtSaveRequest): Promise<{ saved: boolean; path?: string }> => {
+      // 默认双语（原文 + 译文）；显式 bilingual=false 时退回单语
+      const subtitles = Array.isArray(request?.subtitles) ? request.subtitles : [];
+      const content = request?.bilingual === false ? toSrt(subtitles) : toSrtBilingual(subtitles);
+      const defaultName = request?.defaultName?.trim() || '字幕.srt';
       const options = {
         title: '导出 SRT 字幕',
         defaultPath: join(app.getPath('documents'), defaultName),

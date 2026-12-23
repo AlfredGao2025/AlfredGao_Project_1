@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { CANVAS } from '@shared/constants';
 import { isLongProject, projectDurationMs } from '@shared/project';
@@ -25,10 +25,10 @@ import {
   updateSubtitleStyle,
   updateSubtitleText,
 } from '@shared/subtitles';
-import { toSrt } from '@shared/srt';
+import { toSrt, toSrtBilingual } from '@shared/srt';
 import { ALLOW_DEMO_TRANSLATE_KEY, isDemoTranslationText } from '@shared/translate';
 import { formatDuration, msToTimecode } from '@shared/time';
-import type { MediaAsset, SubtitleStyle } from '@shared/types';
+import type { MediaAsset, Subtitle, SubtitleStyle } from '@shared/types';
 import ConfirmDialog from '../components/ConfirmDialog';
 import { useToast } from '../components/Toast';
 import { getQingJianApi } from '../lib/api';
@@ -80,7 +80,8 @@ export default function EditorPage() {
   const [leftTab, setLeftTab] = useState<LeftTab>('media');
   const [styleOpen, setStyleOpen] = useState(false);
   const [aiOpen, setAiOpen] = useState(false);
-  const [srtContent, setSrtContent] = useState<string | null>(null);
+  const [srtEntries, setSrtEntries] = useState<Subtitle[] | null>(null);
+  const [srtBilingual, setSrtBilingual] = useState(true);
   const previewCopies = usePreviewCopies(project);
 
   // 切换项目时重置播放头与选中
@@ -258,7 +259,7 @@ export default function EditorPage() {
     [applyEdit],
   );
 
-  /** 生成 SRT 文本并预览；保存走主进程 UTF-8 写入 */
+  /** 生成 SRT 文本并预览：默认双语（原文 + 译文），取消勾选则只输出单语 */
   const handleOpenSrt = useCallback(() => {
     if (!project) return;
     const entries = sortedSubtitles(project);
@@ -266,26 +267,35 @@ export default function EditorPage() {
       showToast('当前项目没有字幕，无法导出 SRT');
       return;
     }
-    setSrtContent(toSrt(entries));
+    setSrtEntries(entries);
   }, [project, showToast]);
 
+  const srtContent = useMemo(() => {
+    if (srtEntries === null) return null;
+    return srtBilingual ? toSrtBilingual(srtEntries) : toSrt(srtEntries);
+  }, [srtEntries, srtBilingual]);
+
   const handleSaveSrt = useCallback(async () => {
-    if (!project || srtContent === null) return;
+    if (!project || srtEntries === null) return;
     const api = getQingJianApi();
     if (!api) {
       showToast('SRT 导出需要在桌面端运行');
       return;
     }
     try {
-      const result = await api.saveSrt(srtContent, `${project.name || '字幕'}.srt`);
+      const result = await api.saveSrt({
+        subtitles: srtEntries,
+        defaultName: `${project.name || '字幕'}.srt`,
+        bilingual: srtBilingual,
+      });
       if (result.saved) {
         showToast('SRT 已保存（UTF-8，不含样式）', 'success');
-        setSrtContent(null);
+        setSrtEntries(null);
       }
     } catch (error: unknown) {
       showToast(`SRT 保存失败：${String(error)}`);
     }
-  }, [project, srtContent, showToast]);
+  }, [project, srtEntries, srtBilingual, showToast]);
 
   const confirmDelete = useCallback(() => {
     if (!pendingDelete) return;
@@ -429,6 +439,8 @@ export default function EditorPage() {
                 onSeek={seek}
                 onOpenStyle={() => setStyleOpen(true)}
                 onExportSrt={handleOpenSrt}
+                srtBilingual={srtBilingual}
+                onToggleSrtBilingual={setSrtBilingual}
                 onOpenAi={() => setAiOpen(true)}
               />
             )}
@@ -531,10 +543,10 @@ export default function EditorPage() {
       />
 
       <SrtDialog
-        open={srtContent !== null}
+        open={srtEntries !== null}
         content={srtContent ?? ''}
         onDownload={() => void handleSaveSrt()}
-        onClose={() => setSrtContent(null)}
+        onClose={() => setSrtEntries(null)}
       />
 
       <AiSubtitleDialog

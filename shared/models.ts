@@ -49,7 +49,8 @@ export const MODEL_LOCAL_NOTICE =
   '识别与翻译全部在本机完成：不调用云端 API、不需要 API Key、不上传音视频与文本；仅首次下载模型需要联网。';
 
 /** V1 不提供的档位/引擎，用于 UI 明示 */
-export const MODEL_EXCLUDED_NOTICE = 'V1 不提供 large-v3/large-v3-turbo 档位，也不引入 Qwen 翻译；后续版本再评估。';
+export const MODEL_EXCLUDED_NOTICE =
+  'V1 不提供 large-v3/large-v3-turbo 档位；日→中默认 Qwen2.5-3B，Qwen2.5-7B 为可选高质量模式（需单独获取模型，不随包内置）。';
 
 export const MODEL_CATALOG: LocalModelSpec[] = [
   {
@@ -105,7 +106,33 @@ export const MODEL_CATALOG: LocalModelSpec[] = [
     approxLabel: '约 75–80MB',
     required: false,
   },
+  {
+    id: 'qwen-ja-zh-3b',
+    kind: 'translate',
+    label: 'Qwen2.5-3B（日 → 中，主力）',
+    fileName: 'qwen2.5-3b-instruct-q4_k_m.gguf',
+    version: 'v1',
+    approxBytes: 2008 * MB,
+    approxLabel: '约 2.0GB',
+    required: false,
+  },
+  {
+    id: 'qwen-ja-zh-7b',
+    kind: 'translate',
+    label: 'Qwen2.5-7B（日 → 中，高质量模式，可选）',
+    fileName: 'qwen2.5-7b-instruct-q4_k_m.gguf',
+    version: 'v1',
+    approxBytes: 4466 * MB,
+    approxLabel: '约 4.4GB（两个分片，需合并或导入）',
+    required: false,
+  },
 ];
+
+/** 日→中主力模型（3B）；7B 为可选高质量模式，未随包内置 */
+export function qwenSpecBySize(size: '3b' | '7b'): LocalModelSpec {
+  const id = size === '7b' ? 'qwen-ja-zh-7b' : 'qwen-ja-zh-3b';
+  return MODEL_CATALOG.find((item) => item.id === id) ?? MODEL_CATALOG[5];
+}
 
 /** 按源语言取翻译模型（ja → 日→中，其余按英→中） */
 export function opusSpecByLang(lang: string): LocalModelSpec {
@@ -156,6 +183,14 @@ export const BUILTIN_MODELS: BuiltinModelSpec[] = [
     sha256: '7ab464d2b671fa1f1245e5565bf1fca90bbeefdcfb8b2fc88e80839bd31f746e',
     upstream: 'Helsinki-NLP/opus-mt-ja-zh 的 CTranslate2 int8 转换版（guxiangzhuier/opus-mt-ja-zh-ct2-int8 的 model.bin）',
     license: 'CC-BY-4.0',
+  },
+  {
+    id: 'qwen-ja-zh-3b',
+    fileName: 'qwen2.5-3b-instruct-q4_k_m.gguf',
+    sizeBytes: 2104932768,
+    sha256: '626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d',
+    upstream: 'Qwen/Qwen2.5-3B-Instruct-GGUF 的 q4_k_m 量化版本（阿里云 Qwen Team）',
+    license: 'Apache-2.0',
   },
 ];
 

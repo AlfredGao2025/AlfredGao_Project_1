@@ -7,6 +7,7 @@ import {
   estimateAsrTimeMs,
   mergeChunkSegments,
   planAsrChunks,
+  splitLongAsrSegment,
   type AsrChunkPlan,
   type AsrLanguage,
   type AsrSegment,
@@ -137,6 +138,14 @@ function signatureOf(project: ProjectFile, tier: AsrTier, language: AsrLanguage,
     })
     .join('|');
   return `${tier}|${language}|${engine}|${clips}`;
+}
+
+/**
+ * 识别结果 → 字幕级片段：引擎常把两句话合成一条（例如 9 秒一条含两句），
+ * 入检查点前统一按标点/字符/时长拆开，导入字幕时即为短条，且时间轴与原段落总时长对齐。
+ */
+function toSubtitleSegments(segments: AsrSegment[]): AsrSegment[] {
+  return segments.flatMap((segment) => splitLongAsrSegment(segment));
 }
 
 /** 检查点 → 对外结果（完成块按 5 秒重叠去重后返回） */
@@ -477,7 +486,7 @@ async function runJob(job: ActiveAsrJob): Promise<void> {
       if (job.canceled) break;
 
       chunk.status = 'done';
-      chunk.segments = segments;
+      chunk.segments = toSubtitleSegments(segments);
       chunk.error = undefined;
       await saveCheckpoint(checkpoint);
       await removeCurrentWav(job);

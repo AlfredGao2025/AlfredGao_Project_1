@@ -2,10 +2,14 @@ import { describe, expect, it } from 'vitest';
 import {
   ASR_CHUNK_MS,
   ASR_CHUNK_OVERLAP_MS,
+  ASR_SPLIT_MAX_CHARS,
+  ASR_SPLIT_MAX_MS,
+  ASR_SPLIT_MIN_MS,
   estimateAsrTimeMs,
   importAsrSegments,
   mergeChunkSegments,
   planAsrChunks,
+  splitLongAsrSegment,
   type AsrChunkPlan,
 } from '../shared/asr';
 import { createEmptyProject } from '../shared/project';
@@ -218,5 +222,73 @@ describe('识别结果对齐导入 S1（ASR-06）', () => {
   it('耗时估算随档位增长', () => {
     expect(estimateAsrTimeMs(600_000, 'base')).toBeLessThan(estimateAsrTimeMs(600_000, 'small'));
     expect(estimateAsrTimeMs(600_000, 'small')).toBeLessThan(estimateAsrTimeMs(600_000, 'medium'));
+  });
+});
+
+describe('长段按标点与长度拆条（ASR-06 补充）', () => {
+  it('9 秒含两句的长段拆成两条，时间连续且首尾对齐原段', () => {
+    const pieces = splitLongAsrSegment({ startMs: 0, endMs: 9000, text: '这是第一句话。这是第二句话。' });
+
+    expect(pieces).toHaveLength(2);
+    expect(pieces[0]).toMatchObject({ startMs: 0, text: '这是第一句话。' });
+    expect(pieces[1]).toMatchObject({ endMs: 9000, text: '这是第二句话。' });
+    expect(pieces[1].startMs).toBe(pieces[0].endMs);
+  });
+
+  it('短段原样返回（只去首尾空白）', () => {
+    const pieces = splitLongAsrSegment({ startMs: 1000, endMs: 3000, text: ' 短句。 ' });
+    expect(pieces).toEqual([{ startMs: 1000, endMs: 3000, text: '短句。' }]);
+  });
+
+  it('空文本原样返回单条', () => {
+    expect(splitLongAsrSegment({ startMs: 200, endMs: 900, text: '   ' })).toEqual([
+      { startMs: 200, endMs: 900, text: '   ' },
+    ]);
+  });
+
+  it('无标点长句按字符硬切，每条不超过字符与时长上限', () => {
+    const text = '春天来了我们一起去公园散步看花看树看湖水还有很多人';
+    const pieces = splitLongAsrSegment({ startMs: 0, endMs: 9000, text });
+
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces.map((piece) => piece.text).join('')).toBe(text);
+    for (const piece of pieces) {
+      expect(piece.text.length).toBeLessThanOrEqual(ASR_SPLIT_MAX_CHARS);
+      expect(piece.endMs - piece.startMs).toBeLessThanOrEqual(ASR_SPLIT_MAX_MS);
+      expect(piece.text).toBe(piece.text.trim());
+    }
+  });
+
+  it('优先在逗号/顿号后拆，标点后的空白被清理', () => {
+    const pieces = splitLongAsrSegment({
+      startMs: 0,
+      endMs: 8000,
+      text: '  先把素材导入，  再裁剪片段、 最后导出成片  ',
+    });
+
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces[0].text.endsWith('，')).toBe(true);
+    for (const piece of pieces) {
+      expect(piece.text).toBe(piece.text.trim());
+      expect(piece.text.startsWith('、') || piece.text.startsWith('，')).toBe(false);
+    }
+  });
+
+  it('总时长守恒：首条起点/末条终点不变，相邻条首尾相接且每段 ≥300ms', () => {
+    const pieces = splitLongAsrSegment({
+      startMs: 500,
+      endMs: 12_500,
+      text: '短。这是一个很长很长的句子没有标点符号用来测试硬切分的逻辑是否正常工作',
+    });
+
+    expect(pieces.length).toBeGreaterThan(1);
+    expect(pieces[0].startMs).toBe(500);
+    expect(pieces[pieces.length - 1].endMs).toBe(12_500);
+    for (let i = 1; i < pieces.length; i += 1) {
+      expect(pieces[i].startMs).toBe(pieces[i - 1].endMs);
+    }
+    for (const piece of pieces) {
+      expect(piece.endMs - piece.startMs).toBeGreaterThanOrEqual(ASR_SPLIT_MIN_MS);
+    }
   });
 });

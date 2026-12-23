@@ -12,6 +12,9 @@ interface SubtitlePaneProps {
   onSeek: (ms: number) => void;
   onOpenStyle: () => void;
   onExportSrt: () => void;
+  /** SRT 是否输出双语（原文 + 译文），默认勾选 */
+  srtBilingual: boolean;
+  onToggleSrtBilingual: (value: boolean) => void;
   onOpenAi: () => void;
 }
 
@@ -25,6 +28,8 @@ export default function SubtitlePane({
   onSeek,
   onOpenStyle,
   onExportSrt,
+  srtBilingual,
+  onToggleSrtBilingual,
   onOpenAi,
 }: SubtitlePaneProps) {
   const subtitles = sortedSubtitles(project);
@@ -56,6 +61,14 @@ export default function SubtitlePane({
             导出 SRT
           </button>
         </div>
+        <label className="checkbox-row small">
+          <input
+            type="checkbox"
+            checked={srtBilingual}
+            onChange={(event) => onToggleSrtBilingual(event.target.checked)}
+          />
+          <span>双语（原文+译文）</span>
+        </label>
       </div>
       <p className="hint small">在播放头处新建；S1 不允许重叠，最短 1 帧。样式为项目级，默认随成片烧录。</p>
 

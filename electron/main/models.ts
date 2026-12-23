@@ -443,6 +443,36 @@ export function isOpusAvailable(): Promise<boolean> {
   return opusAvailable;
 }
 
+/**
+ * Qwen 日→中 推理运行时（llama.cpp 的 llama-cli）
+ * 查找顺序：环境变量 QINGJIAN_LLAMA_CLI → resources/bin/llama/llama-cli(.exe) → PATH
+ */
+export function llamaBinary(): string {
+  const env = process.env.QINGJIAN_LLAMA_CLI;
+  if (env && env.trim().length > 0) return env.trim();
+  const name = process.platform === 'win32' ? 'llama-cli.exe' : 'llama-cli';
+  const bundled = join(resourcesRoot(), 'bin', 'llama', name);
+  if (existsSync(bundled)) return bundled;
+  const legacy = join(resourcesRoot(), 'bin', name);
+  if (existsSync(legacy)) return legacy;
+  return name;
+}
+
+let llamaAvailable: Promise<boolean> | null = null;
+
+/** llama-cli 是否可执行（用 --version 探测，失败即视为不可用 → 日→中回退 Opus-MT） */
+export function isLlamaAvailable(): Promise<boolean> {
+  if (!llamaAvailable) {
+    const command = llamaBinary();
+    llamaAvailable = new Promise<boolean>((resolve) => {
+      execFile(command, ['--version'], { timeout: 15000, windowsHide: true }, (error) => {
+        resolve(!error);
+      });
+    });
+  }
+  return llamaAvailable;
+}
+
 /** 模型仓库总览（设置页/智能字幕弹窗共用） */
 export async function modelOverview(): Promise<ModelOverview> {
   await mkdir(modelsRoot(), { recursive: true });
