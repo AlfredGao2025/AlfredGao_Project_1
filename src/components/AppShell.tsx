@@ -42,7 +42,7 @@ export default function AppShell() {
           <TaskDock />
           <div className="sidebar-footer">
             <span className="tag">M5 打磨</span>
-            <span className="muted">v0.1.0</span>
+            <span className="muted">v0.1.1</span>
           </div>
         </div>
       </aside>

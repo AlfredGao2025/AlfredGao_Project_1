@@ -27,9 +27,12 @@ Thumbs.db
 .env.local
 /models/
 resources/models/*.bin
+# GGUF（Qwen 3B）体积 2GB，同样由 scripts/fetch-models.mjs 准备，不入库
+resources/models/*.gguf
 # sidecar 二进制不入库（构建前由 scripts/fetch-binaries.mjs 准备）
 resources/bin/*.exe
 resources/bin/*.dll
+resources/bin/llama/
 # 内置 Opus-MT runner 的 Python 运行时（构建前由 scripts/fetch-opus-runner.mjs 准备）
 resources/opus/python/
 

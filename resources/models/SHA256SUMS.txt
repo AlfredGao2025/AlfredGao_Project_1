@@ -1,2 +1,4 @@
 ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb  ggml-small-q5_1.bin
 327584c20bb83c7e89d595bcfa30b6ef3771c10816f707e892c4bbb1f808a8fb  opus-mt-int8.bin
+7ab464d2b671fa1f1245e5565bf1fca90bbeefdcfb8b2fc88e80839bd31f746e  opus-mt-ja-zh-int8.bin
+626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d  qwen2.5-3b-instruct-q4_k_m.gguf

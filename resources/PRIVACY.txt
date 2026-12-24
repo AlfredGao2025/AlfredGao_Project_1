@@ -4,8 +4,8 @@
 一、隐私与数据边界
 1. 素材探测（ffprobe）、缩略图/波形/首帧 poster、预览、语音识别、字幕翻译与导出全部在本机完成。
 2. 不调用云端 API、不需要账号与 API Key、不上传素材、字幕、项目文件或识别/翻译文本。
-3. Windows 安装包内置 ASR small 与 Opus-MT int8 模型（约 260MB）：首次启动时从安装包
-   resources/models 复制到本地模型目录并按内置 SHA-256 校验，全程不联网。
+3. Windows 绿色包内置 4 个模型（约 2.34GB）：ASR small、Opus-MT 英→中/日→中、Qwen2.5-3B；
+   首次启动时从解压目录 resources/models 复制到本地模型目录并按内置 SHA-256 校验，全程不联网。
 4. 应用只在以下情况访问网络：
    - 用户主动在设置页/智能字幕弹窗点击“下载模型”时访问 QINGJIAN_MODEL_BASE_URL 指定的下载源；
    - 用户通过系统浏览器主动打开外部链接（本应用不内置任何外链）。
@@ -20,33 +20,41 @@
 二、第三方组件与许可
 - Electron / Chromium：MIT 及 BSD 类许可
 - React、React Router、Vite 等前端依赖：MIT
-- FFmpeg / ffprobe：安装包内置 gyan.dev 的 FFmpeg 9.1-essentials static x64 构建（GPL v3，
-  含 libx264 等 GPL 组件，源码对应 FFmpeg commit 74e4393595）；以独立可执行文件调用，未修改。
+- FFmpeg / ffprobe：绿色包内置 GyanD/codexffmpeg 的 FFmpeg 8.0-essentials static x64 构建（GPL v3，
+  含 libx264 等 GPL 组件，源码见 https://github.com/FFmpeg/FFmpeg）；以独立可执行文件调用，未修改。
   文件 SHA-256 与来源见 resources\bin\README.txt。
-- whisper.cpp：安装包内置官方 v1.8.2 Windows x64 预编译 whisper-cli.exe 与 whisper.dll / ggml*.dll（MIT，
+- whisper.cpp：绿色包内置官方 v1.8.2 Windows x64 预编译 whisper-cli.exe 与 whisper.dll / ggml*.dll（MIT，
   https://github.com/ggml-org/whisper.cpp）
+- llama.cpp：绿色包内置官方 b13572 Windows CPU x64 预编译 llama-cli 及其 DLL（MIT，
+  https://github.com/ggml-org/llama.cpp）；同目录 libomp.dll 来自 LLVM OpenMP（Apache-2.0 with LLVM exception）
 - Microsoft Visual C++ 2015-2022 运行库（msvcp140.dll / vcruntime140.dll / vcruntime140_1.dll，14.44.35211.0）：
   从微软官方 vc_redist.x64.exe 提取，按 Microsoft 再分发条款随应用做 app-local 部署
-- Whisper 模型（安装包内置 ggml-small-q5_1.bin，190,085,487 字节，SHA-256 见
+- Whisper 模型（绿色包内置 ggml-small-q5_1.bin，190,085,487 字节，SHA-256 见
   resources/models/SHA256SUMS.txt）：OpenAI Whisper，MIT；文件来自 ggerganov/whisper.cpp 官方发布
+- Qwen2.5-3B-Instruct（绿色包内置 qwen2.5-3b-instruct-q4_k_m.gguf，2,104,932,768 字节）：
+  Apache-2.0，版权归阿里巴巴 Qwen Team；量化文件来自 Qwen/Qwen2.5-3B-Instruct-GGUF
+  （https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF），本项目未修改权重。
 - Opus-MT：CC-BY-4.0；CTranslate2：MIT；SentencePiece：Apache-2.0；NumPy：BSD-3-Clause；PyYAML：MIT
-- Python 3.10.11 embeddable（安装包内置，用于运行 Opus-MT runner）：PSF License 2.0
-  * 署名（CC-BY-4.0）：本安装包内置 Helsinki-NLP 发布的 opus-mt-en-zh（英→中）模型的
-    CTranslate2 int8 转换版（opus-mt-int8.bin，79,567,635 字节），模型版权归 University of
-    Helsinki 的 Language Technology Research Group（Helsinki-NLP）所有，按 CC-BY-4.0 许可使用；
-    本项目仅做量化转换与分发，未修改模型权重的语义内容，转换与校验方式见 resources/models/README.txt。
-    模型主页：https://huggingface.co/Helsinki-NLP/opus-mt-en-zh
+- Python 3.10.11 embeddable（绿色包内置，用于运行 Opus-MT runner）：PSF License 2.0
+  * 署名（CC-BY-4.0）：本包内置 Helsinki-NLP 发布的 opus-mt-en-zh（英→中）与 opus-mt-ja-zh（日→中）
+    模型的 CTranslate2 int8 转换版（opus-mt-int8.bin 79,567,635 字节、opus-mt-ja-zh-int8.bin
+    79,568,155 字节），模型版权归 University of Helsinki 的 Language Technology Research Group
+    （Helsinki-NLP）所有，按 CC-BY-4.0 许可使用；本项目仅做量化转换与分发，未修改模型权重的
+    语义内容，转换与校验方式见 resources/models/README.txt。
+    模型主页：https://huggingface.co/Helsinki-NLP/opus-mt-en-zh 与 https://huggingface.co/Helsinki-NLP/opus-mt-ja-zh
 - Noto Sans SC：SIL Open Font License 1.1
 
 三、使用边界
-本项目定位个人自用，不分发安装包、源码或项目文件；一旦对外分发，需要重新评估许可与合规。
+本项目定位个人自用，成品以 Windows 绿色包形式通过 GitHub Release 分发；如需再分发源码或商业使用，
+需要重新评估模型与运行时的许可与合规。
 H.264 专利：个人非商业使用实际风险低，本说明不构成法律意见。
 
 四、已知限制（摘要）
 - 导出固定 16:9 / 30fps；1080p 默认，4K30 可选（仅 H.264 8bit + AAC）。
 - 单项目 ≤180 分钟、单文件 ≤10GB；不支持 10bit/HDR 与 60fps 时间线。
 - V1 不提供撤销/重做、多轨/画中画、转场、软字幕封装、云同步。
-- Windows 安装包未签名，首次运行可能出现 SmartScreen 提示（选择“更多信息 → 仍要运行”）。
-- 安装包内置模型、whisper.cpp 与 Opus-MT 翻译运行时（resources\bin、resources\opus）：
-  识别与英→中翻译开箱可用，不需要设置 QINGJIAN_OPUS_RUNNER；日→中暂不支持（内置模型仅 en-zh）。
+- Windows 绿色包未签名，首次运行可能出现 SmartScreen 提示（选择“更多信息 → 仍要运行”）。
+- 绿色包内置 4 个模型与全部运行时（resources\models、resources\bin、resources\opus）：
+  识别、英→中与日→中翻译开箱可用，不需要设置 QINGJIAN_OPUS_RUNNER 或 QINGJIAN_LLAMA_CLI。
+  日→中默认走 Qwen2.5-3B，不可用时自动回退 Opus-MT 日→中并在任务中心写明原因。
   翻译结果为机器草稿，需人工校对。

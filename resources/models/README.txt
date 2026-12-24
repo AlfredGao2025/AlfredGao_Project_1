@@ -1,11 +1,11 @@
 安装包内置模型说明（resources/models）
 ======================================
 
-本目录随 Windows 安装包分发（打包后位于 <安装目录>\resources\models），
+本目录随 Windows 绿色包分发（解压后位于 <解压目录>\resources\models），
 首次启动时由主进程复制到用户模型目录（%APPDATA%\qingjian\models），
 复制过程按下方固定 SHA-256 校验，全程不联网。
 
-一、内置清单（V1 只内置默认组合）
+一、内置清单（4 个，合计约 2.34GB）
 1. ggml-small-q5_1.bin
    - 体积：190,085,487 字节（约 181MB）
    - SHA-256：ae85e4a935d7a567bd102fe55afc16bb595bdb618e11b2fc7591bc08120411bb
@@ -17,34 +17,41 @@
    - SHA-256：327584c20bb83c7e89d595bcfa30b6ef3771c10816f707e892c4bbb1f808a8fb
    - 来源：Helsinki-NLP/opus-mt-en-zh（英→中）的 CTranslate2 int8 转换版 model.bin
    - 许可：CC-BY-4.0（署名见 resources/PRIVACY.txt 第二节）
-   - 用途：字幕翻译（英→中）的真实引擎模型
+   - 用途：字幕翻译（英→中）的兜底引擎，以及日→中在 Qwen 不可用时的回退引擎
+3. opus-mt-ja-zh-int8.bin
+   - 体积：79,568,155 字节（约 76MB）
+   - SHA-256：7ab464d2b671fa1f1245e5565bf1fca90bbeefdcfb8b2fc88e80839bd31f746e
+   - 来源：Helsinki-NLP/opus-mt-ja-zh（日→中）的 CTranslate2 int8 转换版 model.bin
+   - 许可：CC-BY-4.0
+   - 用途：日→中回退引擎（Qwen 运行时缺失、内存不足或显式选择时）
+4. qwen2.5-3b-instruct-q4_k_m.gguf
+   - 体积：2,104,932,768 字节（约 2.0GB）
+   - SHA-256：626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d
+   - 来源：Qwen/Qwen2.5-3B-Instruct-GGUF（ModelScope 镜像）的 q4_k_m 量化版
+   - 许可：Apache-2.0
+   - 用途：日→中主力翻译引擎（16 行小批 + 前文上下文 + 格式校验与降批重试），
+     由 resources\bin\llama\llama-cli.exe 推理；Qwen2.5-7B 为可选高质量模式，不随包内置。
 
-合计约 257MB（安装包压缩后体积小于该值，另含 Electron 运行时与前端资源）。
-
-二、为什么 .bin 不入库
+二、为什么模型文件不入库
 模型体积大且受上游许可约束，仓库只保留本说明、SHA256SUMS.txt 与获取脚本；
-CI 与本地构建前执行 `node scripts/fetch-models.mjs` 按固定 SHA-256 下载，
-校验通过才会被打进安装包。
+构建前执行 `node scripts/fetch-models.mjs` 按固定 SHA-256 下载（缺文件时跳过并提示），
+校验通过才会被打进绿色包。四个文件都由该脚本处理（Qwen 走 ModelScope 地址）。
 
 三、获取方式
-- whisper small（脚本内置地址，必需）：
-  node scripts/fetch-models.mjs
-- Opus-MT int8（无公开等价转换产物，二选一）：
-  a) 设置 QINGJIAN_OPUS_MODEL_URL 指向可下载的 model.bin，再执行上面的脚本；
-  b) 本地转换：
-     pip install ctranslate2 transformers sentencepiece
-     ct2-transformers-converter --model Helsinki-NLP/opus-mt-en-zh \
-       --output_dir opus-en-zh-ct2 --quantization int8 --force
-     cp opus-en-zh-ct2/model.bin resources/models/opus-mt-int8.bin
-     自行转换的文件 SHA-256 可能与上面的记录不同，需要同步更新
-     shared/models.ts 的 BUILTIN_MODELS、scripts/fetch-models.mjs 与本说明。
+  node scripts/fetch-models.mjs            # 下载缺失项并校验
+  node scripts/fetch-models.mjs --strict   # 四个都必须就位，否则退出码 1
+自定义镜像：QINGJIAN_WHISPER_MODEL_URL / QINGJIAN_OPUS_MODEL_URL /
+QINGJIAN_OPUS_JA_MODEL_URL / QINGJIAN_QWEN_3B_URL。
+自行转换的 Opus 模型 SHA-256 可能与记录不同，需要同步更新 shared/models.ts 的
+BUILTIN_MODELS、scripts/fetch-models.mjs 与本说明。
 
 四、运行时说明
-本安装包只内置“模型文件”，不内置 whisper.cpp 与 CTranslate2 运行时：
-- whisper.cpp：把 whisper-cli.exe（及其依赖 DLL）放入安装目录 resources\bin 后重启应用，
-  或用环境变量 QINGJIAN_WHISPER 指定路径；
-- Opus-MT：用环境变量 QINGJIAN_OPUS_RUNNER 指定外部 runner（CLI/JSON 契约见 README）。
-两者都缺失时界面标注“未检测到引擎”，可勾选演示引擎跑通流程。
+模型文件之外，本包同时内置推理运行时（无需另装）：
+- whisper.cpp：resources\bin\whisper-cli.exe（ASR small 识别）
+- llama.cpp：resources\bin\llama\llama-cli.exe（Qwen2.5-3B 日→中）
+- CTranslate2 + Python：resources\opus（Opus-MT 英→中 / 日→中）
+缺失或损坏时界面标注“未检测到引擎”，自动回退并在任务中心写明回退原因；
+也可用环境变量 QINGJIAN_WHISPER / QINGJIAN_LLAMA_CLI / QINGJIAN_OPUS_RUNNER 指定外部路径。
 
 五、校验、删除与重建
 - manifest：%APPDATA%\qingjian\models\manifest.json 记录体积、SHA-256 与来源（source=builtin）。

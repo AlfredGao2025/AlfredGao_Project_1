@@ -22,6 +22,7 @@ extraResources:
     to: models
     filter:
       - '*.bin'
+      - '*.gguf'
       - 'SHA256SUMS.txt'
       - 'README.txt'
   # 内置 Opus-MT 翻译 runner（Python 运行时 + 词表 + runner.py，约 135MB）

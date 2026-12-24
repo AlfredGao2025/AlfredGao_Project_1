@@ -45,7 +45,7 @@ const MODELS = [
     fileName: 'opus-mt-int8.bin',
     sizeBytes: 79567635,
     sha256: '327584c20bb83c7e89d595bcfa30b6ef3771c10816f707e892c4bbb1f808a8fb',
-    url: 'https://hf-mirror.com/gaudi/opus-mt-en-zh-ctranslate2/resolve/main/model.bin',
+    url: 'https://hf-mirror.com/guxiangzhuier/opus-mt-en-zh-ct2-int8/resolve/main/model.bin',
     urlEnv: 'QINGJIAN_OPUS_MODEL_URL',
     required: false,
     upstream: 'Helsinki-NLP/opus-mt-en-zh 的 CTranslate2 int8 转换版 model.bin（CC-BY-4.0）',
@@ -61,6 +61,17 @@ const MODELS = [
     required: false,
     upstream: 'Helsinki-NLP/opus-mt-ja-zh 的 CTranslate2 int8 转换版 model.bin（CC-BY-4.0）',
     license: 'CC-BY-4.0',
+  },
+  {
+    id: 'qwen-ja-zh-3b',
+    fileName: 'qwen2.5-3b-instruct-q4_k_m.gguf',
+    sizeBytes: 2104932768,
+    sha256: '626b4a6678b86442240e33df819e00132d3ba7dddfe1cdc4fbb18e0a9615c62d',
+    url: 'https://modelscope.cn/models/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/master/qwen2.5-3b-instruct-q4_k_m.gguf',
+    urlEnv: 'QINGJIAN_QWEN_3B_URL',
+    required: false,
+    upstream: 'Qwen/Qwen2.5-3B-Instruct-GGUF 的 q4_k_m 量化版（阿里云 Qwen Team，Apache-2.0）',
+    license: 'Apache-2.0',
   },
 ];
 
