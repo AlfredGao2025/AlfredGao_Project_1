@@ -17,16 +17,17 @@ import {
 const MB = 1024 * 1024;
 
 describe('本地模型目录（ASR-01/02）', () => {
-  it('默认 small，提供 base/small/medium 三档，不包含 large 与 Qwen', () => {
+  it('默认 small，提供 base/small/medium 三档；日→中包含 Qwen2.5 3B/7B', () => {
     expect(DEFAULT_ASR_TIER).toBe('small');
     const asr = MODEL_CATALOG.filter((item) => item.kind === 'asr');
     expect(asr.map((item) => item.tier)).toEqual(['base', 'small', 'medium']);
     expect(asr.some((item) => item.tier === ('large' as never))).toBe(false);
-    expect(MODEL_CATALOG.some((item) => /qwen/i.test(item.label))).toBe(false);
+    const qwen = MODEL_CATALOG.filter((item) => /qwen/i.test(item.label));
+    expect(qwen.map((item) => item.id).sort()).toEqual(['qwen-ja-zh-3b', 'qwen-ja-zh-7b']);
   });
 
-  it('默认组合体积提示为 350–500MB 且注明 manifest 口径', () => {
-    expect(MODEL_TOTAL_HINT).toContain('350–500MB');
+  it('默认组合体积提示为 2.3–2.4GB 且注明 manifest 口径', () => {
+    expect(MODEL_TOTAL_HINT).toContain('2.3–2.4GB');
     expect(MODEL_TOTAL_HINT).toContain('manifest');
     expect(asrSpecByTier('small').required).toBe(true);
   });
@@ -75,7 +76,12 @@ describe('本地模型目录（ASR-01/02）', () => {
   });
 
   it('安装包内置模型：只含默认组合，哈希/体积与目录条目一致', () => {
-    expect(BUILTIN_MODELS.map((item) => item.id).sort()).toEqual(['asr-small', 'opus-mt-int8']);
+    expect(BUILTIN_MODELS.map((item) => item.id).sort()).toEqual([
+      'asr-small',
+      'opus-mt-int8',
+      'opus-mt-ja-zh-int8',
+      'qwen-ja-zh-3b',
+    ]);
     for (const builtin of BUILTIN_MODELS) {
       const spec = modelSpecById(builtin.id);
       expect(spec, builtin.id).toBeDefined();

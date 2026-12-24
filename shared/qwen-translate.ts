@@ -60,17 +60,17 @@ export interface QwenFormatIssues {
   empty: number[];
   /** 重复出现的行号，1 起 */
   duplicated: number[];
-  /** 一行里塞了多条（模型合并输出） */
+  /** 一行里塞了多条（模型合并输出，已自动拆开） */
   merged: number;
+  /** 尾部幻觉（模型自造下一段“输入/示例”后被忽略的条目数） */
+  trailing: number;
   /** 解析到的有效行数 */
   parsed: number;
 }
 
-const NUMBERED = /^\s*(\d+)\s*[.．、)]\s*(.*)$/;
-
 /**
- * 解析模型输出：只认“序号. 译文”行；同时识别合并行（一行多个“序号.”）。
- * 返回与输入等长的数组（缺失位置为空串）与格式问题清单。
+ * 按“序号. 译文”顺序抽取（不是按行匹配）：模型把多条塞进同一行时自动拆开，
+ * 输出完所需行数后继续自造下一段时直接截断（trailing），避免整批判失败。
  */
 export function parseQwenOutput(raw: string, expected: number): { lines: string[]; issues: QwenFormatIssues } {
   const lines = new Array<string>(expected).fill('');
@@ -79,50 +79,71 @@ export function parseQwenOutput(raw: string, expected: number): { lines: string[
     empty: [],
     duplicated: [],
     merged: 0,
+    trailing: 0,
     parsed: 0,
   };
-  const seen = new Set<number>();
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const match = NUMBERED.exec(rawLine);
-    if (!match) continue;
-    // 一行里出现多个“数字.”说明模型把多条合并了
-    const inline = rawLine.match(/(?:^|\s)\d+\s*[.．、)]\s*/g);
-    if (inline && inline.length > 1) issues.merged += 1;
-    const index = Number(match[1]) - 1;
-    if (!Number.isInteger(index) || index < 0 || index >= expected) continue;
-    const text = match[2].trim();
+  const marker = /(\d+)\s*[.．、)]\s*/g;
+  const hits: { index: number; start: number; end: number }[] = [];
+  for (let match = marker.exec(raw); match; match = marker.exec(raw)) {
+    hits.push({ index: Number(match[1]), start: match.index, end: match.index + match[0].length });
+  }
+
+  let want = 1;
+  for (let i = 0; i < hits.length && want <= expected; i += 1) {
+    const hit = hits[i];
+    const nextStart = i + 1 < hits.length ? hits[i + 1].start : raw.length;
+    // 段文本：截到下一处编号前，并去掉模型自造的“输入/输出/示例”尾巴与空行后的内容
+    const text = raw
+      .slice(hit.end, nextStart)
+      .split(/\n\s*\n/)[0]
+      .split(/(?:^|\n)\s*(?:输入|输出|示例|译文)\s*[:：]/)[0]
+      .trim();
+    // 编号出现在行中间（上一行末尾没有换行）→ 模型把多条合并到一行，已按序号拆开
+    if (hit.start > 0 && raw[hit.start - 1] !== '\n') issues.merged += 1;
+    if (hit.index > want) {
+      // 跳过缺失的序号，继续等后面的行
+      while (want < hit.index && want <= expected) {
+        issues.missing.push(want);
+        want += 1;
+      }
+      if (hit.index !== want) continue;
+    }
+    if (hit.index < want) {
+      // 重复序号（模型重启编号）：只计数，不覆盖
+      issues.duplicated.push(hit.index);
+      continue;
+    }
     if (!text) {
-      issues.empty.push(index + 1);
-      continue;
+      issues.empty.push(want);
+    } else {
+      lines[want - 1] = text;
+      issues.parsed += 1;
     }
-    if (seen.has(index)) {
-      issues.duplicated.push(index + 1);
-      continue;
-    }
-    seen.add(index);
-    lines[index] = text;
+    want += 1;
   }
-  issues.parsed = seen.size;
-  for (let i = 0; i < expected; i += 1) {
-    if (!lines[i]) {
-      if (!issues.empty.includes(i + 1)) issues.missing.push(i + 1);
-    }
+  while (want <= expected) {
+    if (!lines[want - 1] && !issues.empty.includes(want)) issues.missing.push(want);
+    want += 1;
   }
+  // 已满足行数后仍有编号内容 → 尾部幻觉，计入 trailing 供日志观察
+  const consumed = hits.findIndex((hit) => hit.index === 1 && hits.indexOf(hit) > 0);
+  if (consumed >= 0) issues.trailing = hits.length - consumed;
   return { lines, issues };
 }
 
-/** 输出是否可直接采用：无缺行、无空行、无重复、无合并 */
+/** 输出是否可直接采用：行数齐、无空行；合并行已自动拆开，尾部幻觉已截断 */
 export function isQwenOutputClean(issues: QwenFormatIssues): boolean {
-  return issues.missing.length === 0 && issues.empty.length === 0 && issues.duplicated.length === 0 && issues.merged === 0;
+  return issues.missing.length === 0 && issues.empty.length === 0;
 }
 
 /** 问题摘要（写进任务中心/日志/错误提示） */
 export function describeQwenIssues(issues: QwenFormatIssues, expected: number): string {
   const parts: string[] = [];
-  if (issues.merged > 0) parts.push(`${issues.merged} 处合并输出`);
   if (issues.missing.length > 0) parts.push(`缺 ${issues.missing.length} 行`);
   if (issues.empty.length > 0) parts.push(`空译文 ${issues.empty.length} 行`);
-  if (issues.duplicated.length > 0) parts.push(`重复 ${issues.duplicated.length} 行`);
+  if (issues.merged > 0) parts.push(`合并行已拆分 ${issues.merged} 处`);
+  if (issues.duplicated.length > 0) parts.push(`重复序号 ${issues.duplicated.length} 处（已忽略）`);
+  if (issues.trailing > 0) parts.push(`尾部多余 ${issues.trailing} 条（已截断）`);
   return parts.length > 0 ? `${parts.join('、')}（期望 ${expected} 行，解析到 ${issues.parsed} 行）` : '格式正常';
 }
 

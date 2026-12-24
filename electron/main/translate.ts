@@ -434,6 +434,8 @@ async function runQwenTexts(input: {
     '--temp', '0',
     // 抑制 3B 在长句上进入复读循环
     '--repeat-penalty', '1.05',
+    // 3B 在没有停止序列时会自造“输入：”并继续翻下一段，导致重复序号/合并行
+    '-r', '输入：',
     '-st',
     '--no-display-prompt',
     '--no-warmup',
@@ -819,6 +821,8 @@ export async function startTranslation(request: TranslationStartRequest): Promis
   return {
     jobId,
     engine,
+    engineModel: plan.model,
+    engineReason: plan.reason,
     lineCount: checkpoint.totalLines,
     batchCount: checkpoint.batches.length,
     resumed,
@@ -895,6 +899,7 @@ export async function retranslateSubtitle(
       text,
       sourceText: source.text,
       engine,
+      engineModel: plan.model,
     };
   } finally {
     releaseTask('translate', taskId);

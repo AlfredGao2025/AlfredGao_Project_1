@@ -356,7 +356,7 @@ export default function SettingsPage() {
         <h2 className="panel-title">存储与缓存</h2>
         <ul className="plain-list">
           <li>项目文件：单个 UTF-8 JSON（.qjproj），自动保存 + 1 个备份，删除前确认（V1 不提供撤销）。</li>
-          <li>本地模型：安装包内置 ASR small + Opus-MT int8（合计约 260MB，首启复制到模型目录），其余档位按需下载。</li>
+          <li>本地模型：安装包内置 ASR small + Opus-MT int8 + Qwen2.5-3B（合计约 2.4GB，首启复制到模型目录），其余档位按需下载；Qwen2.5-7B 为可选高质量模式（需单独获取，不随包内置）。</li>
           <li>缓存：缩略图 / 波形 / H.265 4K 预览副本，可清理，不影响原始素材与项目。</li>
         </ul>
         <p className="hint">

@@ -42,7 +42,7 @@ export const ASR_TIERS: AsrTier[] = ['base', 'small', 'medium'];
 
 /** 默认组合提示（不得写死 780MB，以 POC-03 manifest 为准） */
 export const MODEL_TOTAL_HINT =
-  '默认组合 ASR small（约 200–300MB）+ Opus-MT 英→中、日→中各一份（各约 75–80MB）合计约 350–460MB，最终以 POC-03 manifest 为准';
+  '默认组合 ASR small（约 200–300MB）+ Opus-MT 英→中、日→中（各约 75–80MB）+ Qwen2.5-3B（日→中主力，约 2.0GB）合计约 2.3–2.4GB，最终以 POC-03 manifest 为准';
 
 /** 完全本地、离线可用的说明（首次下载除外） */
 export const MODEL_LOCAL_NOTICE =

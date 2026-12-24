@@ -464,6 +464,10 @@ export type TranslationEngineId = 'opus' | 'qwen' | 'demo';
 export interface TranslationStartResult {
   jobId: string;
   engine: TranslationEngineId;
+  /** 实际使用的模型（qwen: 3b/7b；opus: en/ja） */
+  engineModel?: string;
+  /** 引擎选择/回退原因 */
+  engineReason?: string;
   lineCount: number;
   batchCount: number;
   resumed: boolean;
@@ -537,6 +541,8 @@ export interface RetranslateSubtitleResult {
   /** 只读原文 */
   sourceText: string;
   engine: TranslationEngineId;
+  /** 实际使用的模型（qwen: 3b/7b；opus: en/ja） */
+  engineModel?: string;
 }
 
 // ---------- M5 统一任务中心（QA-06） ----------

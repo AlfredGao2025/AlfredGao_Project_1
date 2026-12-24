@@ -864,7 +864,8 @@ export default function AiSubtitleDialog({ open, project, onClose, applyEdit }: 
                 />
                 <p className="hint small">
                   真实引擎：{overview?.translateEngineAvailable ? '已检测到 Opus-MT 运行时' : '未检测到 Opus-MT 运行时（可设置 QINGJIAN_OPUS_RUNNER）'}。
-                  V1 仅 Opus-MT int8，中→中跳过；本地翻译结果供参考。
+                  英→中走 Opus-MT int8；日→中优先 Qwen2.5-3B（16 行/批 + 上文，格式异常自动降批），
+                  可用内存不足或缺少 Qwen 时自动回退 Opus-MT 日→中并在任务中心说明；中→中跳过。
                 </p>
                 {!trEngineReady ? (
                   <label className="checkbox-row">

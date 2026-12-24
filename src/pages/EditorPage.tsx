@@ -26,7 +26,7 @@ import {
   updateSubtitleText,
 } from '@shared/subtitles';
 import { toSrt, toSrtBilingual } from '@shared/srt';
-import { ALLOW_DEMO_TRANSLATE_KEY, isDemoTranslationText } from '@shared/translate';
+import { ALLOW_DEMO_TRANSLATE_KEY, isDemoTranslationText, translationEngineLabel } from '@shared/translate';
 import { formatDuration, msToTimecode } from '@shared/time';
 import type { MediaAsset, Subtitle, SubtitleStyle } from '@shared/types';
 import ConfirmDialog from '../components/ConfirmDialog';
@@ -241,7 +241,7 @@ export default function EditorPage() {
       if (!applied?.ok) return { ok: false, message: applied?.error ?? '重译结果写入失败' };
       return {
         ok: true,
-        message: `已重新翻译（${result.engine === 'demo' ? '演示引擎' : 'Opus-MT int8'}）`,
+        message: `已重新翻译（${translationEngineLabel(result.engine, result.engineModel)}）`,
       };
     } catch (error: unknown) {
       return {
