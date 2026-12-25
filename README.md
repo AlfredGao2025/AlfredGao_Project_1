@@ -580,18 +580,18 @@ bash verify/run-all.sh    # 9 个套件、76 条用例，结果写入 verify/acc
 
 ## 推送到 GitHub
 
-仓库：<https://github.com/AlfredGao2025/AlfredGao_Project_1>（公开空仓库，默认分支 `main`）。
+仓库：<https://github.com/AlfredGao2025/VidoT>（私有仓库，默认分支 `main`）。
 
 本次任务环境未挂载该仓库，也没有可用的推送凭据（无 GitHub Token / SSH Key），因此**只完成了本地 `git init` 与提交，未推送到远端**。可在具备凭据的机器上执行：
 
 ```bash
 # 方式一：HTTPS + Personal Access Token
-git remote add origin https://github.com/AlfredGao2025/AlfredGao_Project_1.git
+git remote add origin https://github.com/AlfredGao2025/VidoT.git
 git branch -M main
 git push -u origin main
 
 # 方式二：SSH（需已配置 SSH Key）
-git remote add origin git@github.com:AlfredGao2025/AlfredGao_Project_1.git
+git remote add origin git@github.com:AlfredGao2025/VidoT.git
 git branch -M main
 git push -u origin main
 ```
