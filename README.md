@@ -580,9 +580,9 @@ bash verify/run-all.sh    # 9 个套件、76 条用例，结果写入 verify/acc
 
 ## 推送到 GitHub
 
-仓库：<https://github.com/AlfredGao2025/VidoT>（私有仓库，默认分支 `main`）。
+仓库：<https://github.com/AlfredGao2025/VidoT>（公开仓库，默认分支 `main`；旧地址 `AlfredGao2025/AlfredGao_Project_1` 已重命名，访问会 301 跳转到新地址）。
 
-本次任务环境未挂载该仓库，也没有可用的推送凭据（无 GitHub Token / SSH Key），因此**只完成了本地 `git init` 与提交，未推送到远端**。可在具备凭据的机器上执行：
+已推送 `main`（稳定线）与 `build/installers`（打包发布线），`v0.1.0-win-green`、`v0.1.1-win-green` 两个 Release 及资产在新地址下均可下载。新环境接入：
 
 ```bash
 # 方式一：HTTPS + Personal Access Token
@@ -596,7 +596,7 @@ git branch -M main
 git push -u origin main
 ```
 
-推送前请确认远端仍为空仓库（若已有初始提交，先 `git pull --rebase origin main`）。
+推送前先 `git fetch --all` 确认远端分支状态，避免覆盖已有提交。
 
 ## 个人使用与许可证边界
 
